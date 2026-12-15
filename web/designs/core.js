@@ -195,6 +195,7 @@
     if (r && !r.error) Sk.toast('Готово. Перезапустите браузер, чтобы он подхватил настройку.');
   };
   Sk.installZapret = (btn) => Sk.act(btn, () => Sk.api('zapret/install', {}));
+  Sk.defenderExclude = (btn) => Sk.act(btn, () => Sk.api('zapret/defender', {}));
   Sk.loadLog = async () => {
     const r = await Sk.api('log');
     return 'winws.exe ' + (r.args || '(стратегия не выбрана)') + '\n\n' + (r.winws || '(журнал пуст)');
@@ -362,16 +363,30 @@
     `<a class="sk-donate" href="https://dalink.to/olegche" target="_blank" rel="noopener">${ICON.heart}<span>Помощь проекту</span></a>` +
     `<a class="sk-contact" href="https://t.me/PravDoruB" target="_blank" rel="noopener">${ICON.tg}<span>Контакты</span></a>`;
 
+  // Кнопки для пропавших файлов zapret: подписи с сервера (engine.button_name) - их же называют сообщения об ошибках.
+  H.zapretButtons = (z, D) => {
+    if (!z || z.version) return '';
+    const def = z.broken && D && D.active && D.excluded !== true ?
+      '<button class="sk-btn primary" data-do="defender" title="Добавить папку zapret в исключения Защитника Windows и переустановить zapret">Добавить в исключения Защитника Windows</button>' : '';
+    return `<div class="sk-row" style="margin:0;flex:none">${def}<button class="sk-btn${def ? '' : ' primary'}" data-do="install">${esc(z.button || 'Установить zapret')}</button></div>`;
+  };
+  H.zapretMissingText = (z, D) => {
+    const btn = '«' + esc(z.button || 'Переустановить zapret') + '»';
+    if (D && D.active && D.excluded === true) return `Скорее всего, их удалил антивирус. Папка <code>zapret</code> уже в исключениях Защитника Windows — нажмите ${btn}. Если файлы снова пропадут, проверьте, нет ли другого антивируса.`;
+    if (D && D.active) return `Скорее всего, их удалил Защитник Windows: драйвер WinDivert он считает «потенциально опасной программой». Нажмите «Добавить в исключения Защитника Windows» — программа добавит туда папку <code>zapret</code> и сама переустановит его.`;
+    return `Скорее всего, их удалил антивирус. Добавьте папку <code>zapret</code> программы в исключения антивируса и нажмите ${btn}.`;
+  };
+
   Sk.bypassAlerts = () => {
     const S = Sk.S, a = [];
     if (!S) return a;
     const z = S.zapret;
     if (S.busy) a.push(['info', 'Подождите: ' + S.busy + '…', '']);
     if (!z.version && !S.busy) {
-      a.push(['warn', z.had ? 'Не хватает файлов zapret: ' + z.missing.join(', ') : 'Движок zapret ещё не установлен',
-        (z.had ? 'Скорее всего, их удалил антивирус — добавьте папку <code>zapret</code> программы в исключения. ' : '') +
-        'Программа скачает его с официального GitHub (bol-van/zapret) и сверит контрольную сумму.',
-        '<button class="sk-btn primary" data-do="install">Установить zapret</button>']);
+      a.push(['warn', z.broken ? 'Не хватает файлов zapret: ' + z.missing.join(', ') : 'Движок zapret ещё не установлен',
+        z.broken ? H.zapretMissingText(z, S.defender) :
+          'Программа скачает его с официального GitHub (bol-van/zapret) и сверит контрольную сумму.',
+        H.zapretButtons(z, S.defender)]);
     }
     if (S.error) a.push(['bad', 'Ошибка', esc(S.error), '']);
     if (S.conflicts && S.conflicts.length) a.push(['warn', 'Запущена другая программа обхода',
@@ -440,7 +455,7 @@
     const notes = [];
     const poisoned = Object.entries(p.dns || {}).filter(([, d]) => d.poisoned).map(([h]) => h);
     if (!p.running) {
-      if (p.error) notes.push(`<div class="sk-alert bad"><div><b>Подбор остановлен</b>${esc(p.error)}</div></div>`);
+      if (p.error) notes.push(`<div class="sk-alert bad"><div><b>Подбор остановлен</b>${esc(p.error)}${Sk.S && !Sk.S.busy && !Sk.S.zapret.version ? H.zapretButtons(Sk.S.zapret, Sk.S.defender).replace('margin:0', 'margin:10px 0 0') : ''}</div></div>`);
       else if (p.best) {
         const b = p.results.find((r) => r.id === p.best);
         notes.push(`<div class="sk-alert info"><div><b>Лучшая: ${esc(b.name)} — открылось ${b.ok} из ${total} (без обхода — ${p.baseline.ok})</b>` +
@@ -616,8 +631,8 @@
       el.querySelectorAll('[data-k]').forEach((i) => { if (document.activeElement !== i) i.checked = !!S.settings[i.dataset.k]; });
       if (doh) doh.textContent = S.doh.on ? 'Выключить' : 'Включить';
       if (zb) {
-        el.querySelector('.sk-zver').textContent = S.zapret.version ? 'Установлен ' + S.zapret.version + ' (github.com/bol-van/zapret)' : 'Не установлен';
-        zb.textContent = S.zapret.version ? 'Обновить zapret' : 'Установить zapret';
+        el.querySelector('.sk-zver').textContent = S.zapret.version ? 'Установлен ' + S.zapret.version + ' (github.com/bol-van/zapret)' : S.zapret.broken ? 'Не хватает файлов' : 'Не установлен';
+        zb.textContent = S.zapret.button || 'Установить zapret';
       }
     });
   };
@@ -856,6 +871,7 @@
     if (use) { Sk.useStrategy(use.dataset.use, use); return; }
     const d = t.closest('[data-do]');
     if (d && d.dataset.do === 'install') Sk.installZapret(d);
+    if (d && d.dataset.do === 'defender') Sk.defenderExclude(d);
     if (d && d.dataset.do === 'doh') Sk.toggleDoh(d, true);
     const cc = t.closest('[data-cc]');
     if (cc) Sk.setCountry(cc.dataset.cc);

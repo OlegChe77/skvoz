@@ -1,11 +1,15 @@
 """Системное: права администратора, задача Планировщика (автозапуск и запуск без запроса UAC),
 защищённый DNS (DoH) в браузерах через их политики."""
+import base64
 import ctypes
 import getpass
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import winreg
 from xml.sax.saxutils import escape
 
@@ -219,3 +223,88 @@ def _del_values(key, names):
         except OSError:
             return
         key = key.rsplit('\\', 1)[0]
+
+
+# ---------------------------------------------------------------- Защитник Windows
+
+_PS_UTF8 = '[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference="Stop";$ProgressPreference="SilentlyContinue";'
+_def_cache = {'t': 0.0, 'path': None, 'val': None, 'busy': False}
+
+
+def _ps(script, timeout=60):
+    """PowerShell-скрипт через -EncodedCommand (путь с кириллицей и пробелом не портится). -> (код, stdout, stderr)."""
+    enc = base64.b64encode((_PS_UTF8 + script).encode('utf-16-le')).decode()
+    r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                        '-EncodedCommand', enc], capture_output=True, timeout=timeout, creationflags=NOWIN)
+    return r.returncode, r.stdout.decode('utf-8', 'replace').strip(), r.stderr.decode('utf-8', 'replace').strip()
+
+
+def _ps_str(s):
+    return "'" + s.replace("'", "''") + "'"
+
+
+def _covers(excl, path):
+    """Исключение excl (папка) покрывает path?"""
+    a = os.path.normcase(os.path.normpath(excl.strip().rstrip('\\/')))
+    b = os.path.normcase(os.path.normpath(path))
+    return b == a or b.startswith(a + os.sep)
+
+
+def defender_status(path):
+    """Защитник Windows: {'active': работает ли его антивирус, 'excluded': папка path в исключениях (None - не
+    узнать: нужны права администратора)}. Если стоит другой антивирус, Защитник выключен или пассивен."""
+    code, out, err = _ps(
+        '$s=Get-MpComputerStatus;$m=[string]$s.AMRunningMode;'
+        '$on=[bool]($s.AMServiceEnabled -and $s.AntivirusEnabled -and ($m -eq "" -or $m -eq "Normal"));'
+        '$ex=$null;if($on){try{$ex=@((Get-MpPreference).ExclusionPath)}catch{}};'
+        '@{on=$on;mode=$m;ex=$ex}|ConvertTo-Json -Compress', 30)
+    try:
+        j = json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {'active': False, 'excluded': None, 'error': (err or out)[-200:]}
+    ex = [x for x in (j.get('ex') or []) if isinstance(x, str)]
+    if any(x.startswith('N/A') for x in ex):   # без прав администратора список исключений не показывают
+        excluded = None
+    else:
+        excluded = any(_covers(x, path) for x in ex) if j.get('on') else None
+    return {'active': bool(j.get('on')), 'excluded': excluded}
+
+
+def defender_cached(path, max_age=120):
+    """Последнее известное состояние Защитника (None - ещё не знаем); устаревшее обновляется в фоне."""
+    c = _def_cache
+    if c['path'] != path:
+        c.update(path=path, val=None, t=0.0)
+    if time.time() - c['t'] > max_age and not c['busy']:
+        c['busy'] = True
+
+        def run():
+            try:
+                c['val'] = defender_status(path)
+            except Exception as e:
+                c['val'] = {'active': False, 'excluded': None, 'error': str(e)[:200]}
+            finally:
+                c['t'], c['busy'] = time.time(), False
+        threading.Thread(target=run, daemon=True, name='defender').start()
+    return c['val']
+
+
+def defender_exclude(path):
+    """Добавляет папку в исключения Защитника Windows. -> None или текст ошибки."""
+    st = defender_status(path)
+    if not st['active']:
+        return 'Защитник Windows не работает (стоит другой антивирус) — добавьте папку в исключения своего антивируса.'
+    if not st['excluded']:
+        code, out, err = _ps('Add-MpPreference -ExclusionPath ' + _ps_str(path), 60)
+        if code:
+            out = err or out
+            low = out.lower()
+            if 'denied' in low or '0x80070005' in low or 'отказано' in low:
+                return 'Нет прав администратора, чтобы изменить исключения Защитника Windows.'
+            return 'Защитник Windows не принял исключение: ' + (out.splitlines() or [''])[-1][:200]
+    st = defender_status(path)
+    _def_cache.update(path=path, val=st, t=time.time())
+    if st['excluded'] is False:
+        return ('Защитник Windows не сохранил исключение (возможно, им управляет организация или включена '
+                'защита от подделки). Добавьте папку вручную: Безопасность Windows → Защита от вирусов → Исключения.')
+    return None

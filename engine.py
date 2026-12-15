@@ -79,7 +79,30 @@ def installed():
             ver = f.read().strip()
     except OSError:
         ver = None
-    return {'version': ver if not missing else None, 'missing': missing, 'had': ver}
+    broken = bool(missing) and (ver is not None or len(missing) < len(NEED) + len(FAKES))
+    return {'version': ver if not missing else None, 'missing': missing, 'had': ver, 'broken': broken,
+            'button': button_name(missing, broken)}
+
+
+# Подписи кнопки установки - те же, что в интерфейсе (блок «Движок» и предупреждение сверху): ошибки называют её.
+BTN_INSTALL, BTN_REINSTALL, BTN_UPDATE = 'Установить zapret', 'Переустановить zapret', 'Обновить zapret'
+BTN_DEFENDER = 'Добавить в исключения Защитника Windows'
+
+
+def button_name(missing=None, broken=None):
+    if missing is None:
+        st = installed()
+        missing, broken = st['missing'], st['broken']
+    return BTN_UPDATE if not missing else BTN_REINSTALL if broken else BTN_INSTALL
+
+
+def av_hint(st=None):
+    """Хвост сообщения о пропавших файлах zapret: что сделать и какую кнопку нажать."""
+    st = st or installed()
+    return ('. Скорее всего, файлы удалил антивирус: WinDivert (драйвер перехвата пакетов) часто считают '
+            '«потенциально опасной программой». Добавьте папку zapret программы в исключения антивируса '
+            f'(если это Защитник Windows — кнопкой «{BTN_DEFENDER}» в окне программы) и нажмите '
+            f'«{st["button"]}» в блоке «Движок».')
 
 
 def _get(url, timeout=30):
@@ -183,16 +206,11 @@ def install_zapret():
     time.sleep(1.5)   # антивирус проверяет новые файлы - смотрим, что они остались на месте
     st = installed()
     if st['missing']:
-        raise ValueError('после установки пропали файлы: ' + ', '.join(st['missing']) + AV_HINT)
+        raise ValueError('после установки пропали файлы: ' + ', '.join(st['missing']) + av_hint(st))
     log('zapret installed', tag, 'files', len(plan))
     if was:
         log('was running before install - the caller restarts it')
     return tag
-
-
-AV_HINT = ('. Скорее всего их удалил антивирус: WinDivert (драйвер перехвата пакетов) часто считают '
-           '«потенциально опасной программой». Добавьте папку zapret программы в исключения антивируса '
-           'и нажмите «Установить zapret» ещё раз.')
 
 
 # ---------------------------------------------------------------- параметры
@@ -322,7 +340,7 @@ def read_log(limit=4000):
 
 ERRORS = [
     (r'error\s*5\b|access is denied|отказано в доступе', 'Нет прав администратора для драйвера WinDivert.'),
-    (r'error\s*2\b|cannot find the file|не удается найти', 'Не найден файл драйвера WinDivert' + AV_HINT),
+    (r'error\s*2\b|cannot find the file|не удается найти', 'Не найден файл драйвера WinDivert{hint}'),
     (r'error\s*577\b|1275\b', 'Windows не дала загрузить драйвер WinDivert (антивирус или защита драйверов). '
                               'Добавьте папку zapret в исключения антивируса.'),
     (r'error\s*1058\b', 'Служба драйвера WinDivert отключена. Перезагрузите компьютер.'),
@@ -340,7 +358,7 @@ def explain(text):
         return DENIED_ADMIN
     for rx, msg in ERRORS:
         if re.search(rx, text or '', re.I):
-            return msg
+            return msg.replace('{hint}', av_hint()) if '{hint}' in msg else msg
     tail = [x for x in (text or '').strip().splitlines() if x.strip()][-3:]
     if tail and 'capture is started' in tail[-1]:
         # работал без ошибок и пропал: процесс закрыли снаружи
@@ -356,8 +374,8 @@ def start(args):
         stop()
         st = installed()
         if st['missing']:
-            return ('zapret не установлен' if not st['had'] else 'Не хватает файлов zapret: ' +
-                    ', '.join(st['missing']) + AV_HINT)
+            return (f'zapret не установлен: нажмите «{st["button"]}» в блоке «Движок»' if not st['broken'] else
+                    'Не хватает файлов zapret: ' + ', '.join(st['missing']) + av_hint(st))
         kill_ours()
         os.makedirs(CACHE, exist_ok=True)
         _log_f = open(LOG, 'w', encoding='utf-8', errors='replace')
@@ -367,7 +385,7 @@ def start(args):
         except OSError as e:
             _close_log()
             _proc = None
-            return explain(str(e)) if 'winerror 2' not in str(e).lower() else 'Нет winws.exe' + AV_HINT
+            return explain(str(e)) if 'winerror 2' not in str(e).lower() else 'Нет winws.exe' + av_hint()
         for _ in range(15):   # winws сразу падает, если не понравились параметры или драйвер
             time.sleep(0.1)
             if _proc.poll() is not None:

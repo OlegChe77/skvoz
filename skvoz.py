@@ -130,7 +130,8 @@ class Picker:
                 return 'Уже идёт проверка'
             st = engine.installed()
             if st['missing']:
-                return 'Сначала установите zapret (кнопка в разделе «Движок»).'
+                return (f'Сначала нажмите «{st["button"]}» в блоке «Движок».' if not st['broken'] else
+                        'Не хватает файлов zapret: ' + ', '.join(st['missing']) + engine.av_hint(st))
             self.cancel = False
             self.st = {'running': True, 'phase': 'dns', 'done': 0, 'total': 0, 'results': [], 'baseline': None,
                        'started': time.time(), 'apply': apply}
@@ -289,6 +290,8 @@ def status():
         'strategy': {'id': s['id'], 'name': s['name']} if s else None,
         'error': STATE['error'], 'busy': STATE['busy'],
         'zapret': z, 'conflicts': engine.conflicts() if not engine.running() else [],
+        # Защитник Windows - только когда файлы zapret пропали: тогда окно предлагает добавить папку в исключения
+        'defender': winsys.defender_cached(engine.ZDIR) if z['broken'] else None,
         'settings': {k: SETTINGS.get(k) for k in ('all_sites', 'quic', 'autostart', 'nouac', 'test_sites', 'theme')},
         'last_pick': SETTINGS.get('last_pick'),
         'picking': PICKER.st.get('running', False),
@@ -338,6 +341,15 @@ def busy(name, fn, *a):
     STATE['busy'] = name
     threading.Thread(target=run, daemon=True).start()
     return None
+
+
+def do_defender():
+    """Папку zapret - в исключения Защитника Windows, затем переустановка zapret."""
+    err = winsys.defender_exclude(engine.ZDIR)
+    if err:
+        raise ValueError(err)
+    log('defender exclusion added:', engine.ZDIR)
+    do_install()
 
 
 def do_install():
@@ -516,6 +528,10 @@ class Handler(BaseHTTPRequestHandler):
             if PICKER.st.get('running'):
                 return {'error': PICKING}
             return {'error': busy('установка zapret', do_install)}
+        if path == '/api/zapret/defender':
+            if PICKER.st.get('running'):
+                return {'error': PICKING}
+            return {'error': busy('добавление в исключения Защитника и переустановка zapret', do_defender)}
         if path == '/api/update/check':
             updater.check()
             return updater.status('ru')

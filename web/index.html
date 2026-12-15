@@ -103,7 +103,7 @@
   <div class="tile t-lst"><h3></h3><div class="counts" id="counts"></div><button class="more" data-modal="lists">Изменить →</button></div>
   <div class="tile t-dns"><h3></h3><div class="kv"><b id="dns-st">…</b><button class="tgl" id="dns-tgl" data-act="doh" aria-label="Защищённый DNS"></button></div><span class="sk-muted sk-small">DNS-over-HTTPS в браузерах — против подмены адресов провайдером.</span></div>
   <div class="tile t-eng"><h3></h3><b id="eng-v" style="font-size:20px">…</b><span class="sk-muted sk-small">zapret · github.com/bol-van</span>
-    <div class="sk-row" style="margin-top:auto"><button class="sk-btn small" data-act="install" id="eng-b">Обновить</button><button class="sk-btn small" data-modal="log">Журнал</button></div></div>
+    <div class="sk-row" style="margin-top:auto"><button class="sk-btn small" data-act="install" id="eng-b">Обновить zapret</button><button class="sk-btn small" data-modal="log">Журнал</button></div></div>
   <div class="tile t-set"><h3></h3><div data-sk="settings" data-parts="toggles"></div><label class="sk-check"><input type="checkbox" id="all"><span>Обход для всех сайтов (кроме исключений)</span></label></div>
   <div class="tile t-lnk"><h3></h3><div data-sk="links"></div><div data-sk="quit" data-label="Выключить и выйти"></div></div>
 </div>
@@ -157,7 +157,7 @@ Sk.on('status', () => {
   $('#v-tgl').title = v.key === 'connecting' ? 'Отменить подключение' : v.key === 'on' ? 'Отключить VPN' : 'Подключить самый быстрый сервер';
   if (!S) return;
   $('#dns-st').textContent = S.doh.on ? 'Включён' : 'Выключен'; $('#dns-tgl').classList.toggle('on', S.doh.on);
-  $('#eng-v').textContent = S.zapret.version || 'не установлен'; $('#eng-b').textContent = S.zapret.version ? 'Обновить' : 'Установить';
+  $('#eng-v').textContent = S.zapret.version || (S.zapret.broken ? 'нет файлов' : 'не установлен'); $('#eng-b').textContent = S.zapret.button || 'Установить zapret'; $('#eng-b').classList.toggle('primary', !S.zapret.version);
   if (document.activeElement !== $('#all')) $('#all').checked = !!S.settings.all_sites;
 });
 Sk.on('lists', () => { $('#counts').innerHTML = Object.entries(Sk.LIST_NAMES).map(([k, n]) => `<div><b>${Sk.listCount(k)}</b><span class="sk-muted">${n}</span></div>`).join(''); });
