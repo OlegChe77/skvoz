@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skvoz — вариант 2: минимализм</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="core.css">
+<style>
+  :root { --bg: #f6f4ef; --card: #fffdf8; --text: #1c1b19; --muted: #8a857b; --line: #e6e1d6;
+    --accent: #1c1b19; --accent-ink: #fffdf8; --accent-soft: #ece8de; --ok: #3d8b5a; --radius-sm: 10px;
+    --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  body { min-height: 100vh; overflow: hidden; }
+  .corner { position: fixed; display: flex; gap: 10px; align-items: center; z-index: 5; }
+  .tl { top: 18px; left: 18px; } .tr { top: 18px; right: 18px; } .bl { bottom: 18px; left: 18px; } .br { bottom: 18px; right: 18px; }
+  .icon-b { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; cursor: pointer; color: var(--text); }
+  .icon-b svg { width: 20px; height: 20px; }
+  .mode { display: inline-flex; background: var(--accent-soft); border-radius: 99px; padding: 4px; }
+  .mode button { border: 0; background: none; padding: 7px 18px; border-radius: 99px; cursor: pointer; color: var(--muted); font-weight: 600; }
+  .mode button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .stage { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 70px 20px; text-align: center; }
+  .big { width: min(42vh, 240px); height: min(42vh, 240px); border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+    background: var(--card); color: #b9b3a6; box-shadow: 0 0 0 14px var(--accent-soft), 0 30px 60px -20px rgba(60,50,30,.25); transition: all .35s; }
+  .big svg { width: 34%; height: 34%; }
+  .big.on { background: var(--text); color: #9fe0b6; box-shadow: 0 0 0 14px #dfeadf, 0 30px 70px -18px rgba(61,139,90,.55); }
+  .big.err { color: var(--bad); box-shadow: 0 0 0 14px var(--bad-soft), 0 30px 60px -20px rgba(200,40,40,.25); }
+  .big.busy { animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 26px var(--accent-soft), 0 30px 60px -20px rgba(60,50,30,.25); } }
+  .big:disabled { cursor: progress; }
+  .state { font-size: 30px; font-weight: 600; letter-spacing: -.5px; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .chip { border: 1px solid var(--line); background: transparent; border-radius: 99px; padding: 7px 14px; cursor: pointer; color: var(--text); }
+  .chip:hover { border-color: var(--text); }
+  .chip svg { vertical-align: -4px; margin-right: 4px; }
+  .note { max-width: 520px; }
+  .note .sk-alert { text-align: left; }
+  /* выдвижные панели */
+  .veil { position: fixed; inset: 0; background: rgba(28,27,25,.28); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 10; }
+  .veil.on { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; bottom: 0; width: min(560px, 100vw); background: var(--card); z-index: 11; transition: transform .3s cubic-bezier(.2,.8,.2,1);
+    display: flex; flex-direction: column; box-shadow: 0 0 60px rgba(0,0,0,.15); }
+  .drawer.right { right: 0; transform: translateX(105%); }
+  .drawer.left { left: 0; width: 300px; transform: translateX(-105%); }
+  .drawer.on { transform: none; }
+  .drawer header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+  .drawer header h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  .drawer .body { overflow-y: auto; padding: 18px 22px 30px; flex: 1; }
+  .drawer h3 { font-size: 14px; margin: 22px 0 8px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+  .drawer h3:first-child { margin-top: 0; }
+  .menu { list-style: none; margin: 0; padding: 10px; }
+  .menu button { display: flex; gap: 14px; align-items: center; width: 100%; border: 0; background: none; padding: 13px 14px; border-radius: 10px; font-size: 16px; cursor: pointer; text-align: left; }
+  .menu button:hover { background: var(--accent-soft); }
+  .menu small { display: block; color: var(--muted); font-size: 12.5px; }
+  .left .foot { padding: 16px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+  .panel { display: none; } .panel.on { display: block; }
+</style>
+</head>
+<body>
+<div class="corner tl"><button class="icon-b" id="open-menu" aria-label="Меню"></button><small class="sk-muted" data-sk="version"></small></div>
+<div class="corner tr"><div class="mode" role="tablist"><button data-mode="bypass" class="on">Обход</button><button data-mode="vpn">VPN</button></div></div>
+<div class="corner bl"><div data-sk="links"></div></div>
+<div class="corner br"><button class="icon-b" data-act="quit" aria-label="Выключить всё и выйти" title="Выключить всё и выйти"></button></div>
+
+<div class="stage">
+  <div data-sk="update" class="note"></div>
+  <button class="big" id="big" aria-label="Включить или выключить"></button>
+  <div><div class="state" id="state">…</div><div class="sub" id="sub"></div></div>
+  <div class="chips" id="chips"></div>
+  <div class="note" id="note"></div>
+</div>
+
+<div class="veil" id="veil"></div>
+<div class="drawer left" id="menu">
+  <header><h2>Skvoz</h2><button class="icon-b" data-close aria-label="Закрыть"></button></header>
+  <ul class="menu" id="menu-list"></ul>
+  <div class="foot"><div data-sk="links"></div><div data-sk="quit"></div></div>
+</div>
+<div class="drawer right" id="panel">
+  <header><h2 id="panel-title"></h2><button class="icon-b" data-close aria-label="Закрыть"></button></header>
+  <div class="body">
+    <div class="panel" data-p="pick"><div data-sk="alerts"></div><div data-sk="pick"></div></div>
+    <div class="panel" data-p="check"><div data-sk="check"></div><h3>Свои сайты для проверки</h3><div data-sk="testsites"></div></div>
+    <div class="panel" data-p="lists"><div data-sk="lists" data-rows="12"></div></div>
+    <div class="panel" data-p="strats"><div data-sk="strategies"></div><h3>Свои стратегии</h3><div data-sk="own"></div></div>
+    <div class="panel" data-p="servers"><div data-sk="vpnAlerts"></div><div data-sk="vpnTools"></div><div data-sk="vpnMethod"></div><h3>Страны</h3><div data-sk="vpnCountries"></div><h3>Серверы</h3><div data-sk="vpnServers" data-layout="cards"></div><p data-sk="vpnNote"></p></div>
+    <div class="panel" data-p="settings"><div data-sk="settings"></div><h3>Журнал</h3><div data-sk="log"></div><h3>О программе</h3><div data-sk="about"></div></div>
+  </div>
+</div>
+<script src="core.js"></script>
+<script>
+const { $, ICON, esc } = Sk;
+const PANELS = { pick: [ICON.bolt, 'Подбор стратегии', 'Найти способ, который работает у вашего провайдера'], check: [ICON.sites, 'Проверка сайтов', 'Что открывается прямо сейчас'],
+  servers: [ICON.globe, 'Серверы VPN', 'Страны, пинг, подключение'], lists: [ICON.list, 'Списки сайтов', 'Для каких сайтов работает обход'],
+  strats: [ICON.chip, 'Стратегии', 'Все способы обхода и свои'], settings: [ICON.gear, 'Настройки', 'Автозапуск, DNS, движок, журнал'] };
+$('#open-menu').innerHTML = ICON.menu;
+document.querySelectorAll('[data-close]').forEach((b) => { b.innerHTML = ICON.close; });
+$('.br .icon-b').innerHTML = ICON.exit;
+$('#menu-list').innerHTML = Object.entries(PANELS).map(([k, [i, t, d]]) => `<li><button data-open="${k}">${i}<span>${t}<small>${d}</small></span></button></li>`).join('');
+let mode = Sk.qs.get('page') === 'vpn' ? 'vpn' : 'bypass';
+function closeAll() { ['#menu', '#panel', '#veil'].forEach((s) => $(s).classList.remove('on')); }
+function openPanel(k) {
+  closeAll();
+  $('#panel-title').textContent = PANELS[k][1];
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.dataset.p === k));
+  $('#panel').classList.add('on'); $('#veil').classList.add('on');
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#open-menu')) { $('#menu').classList.add('on'); $('#veil').classList.add('on'); }
+  if (e.target.closest('[data-close]') || e.target.id === 'veil') closeAll();
+  const o = e.target.closest('[data-open]'); if (o) openPanel(o.dataset.open);
+  const m = e.target.closest('[data-mode]'); if (m) { mode = m.dataset.mode; draw(); }
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+$('#big').onclick = (e) => (mode === 'vpn' ? Sk.vpnPower(e.currentTarget) : Sk.toggle(e.currentTarget));
+function draw() {
+  document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  const big = $('#big');
+  if (mode === 'vpn') {
+    const v = Sk.vpnState();
+    big.innerHTML = ICON.shield;
+    big.className = 'big' + (v.key === 'on' ? ' on' : '') + (v.key === 'connecting' ? ' busy' : '');
+    big.disabled = v.key === 'connecting';
+    $('#state').textContent = v.text;
+    $('#sub').innerHTML = v.conn ? v.sub : Sk.country ? 'Страна: ' + esc((Sk.countries().find((c) => c.cc === Sk.country) || {}).name || Sk.country) + ' · нажмите, чтобы подключить самый быстрый' : 'Нажмите — подключу самый быстрый сервер';
+    $('#chips').innerHTML = `<button class="chip" data-open="servers">${ICON.globe}Выбрать страну</button><button class="chip" data-act="vpnPing">${ICON.signal}Пинг</button>`;
+    $('#note').innerHTML = Sk.h.alerts(Sk.vpnAlerts());
+  } else {
+    const b = Sk.bypass();
+    big.innerHTML = ICON.power;
+    big.className = 'big' + (b.on ? ' on' : '') + (b.key === 'err' ? ' err' : '') + (b.key === 'picking' ? ' busy' : '');
+    big.disabled = b.busy;
+    $('#state').textContent = b.text;
+    $('#sub').textContent = b.sub;
+    $('#chips').innerHTML = `<button class="chip" data-open="pick">${ICON.bolt}Подобрать стратегию</button><button class="chip" data-open="check">${ICON.sites}Проверить сайты</button><button class="chip" data-open="lists">${ICON.list}Списки</button>`;
+    const a = Sk.bypassAlerts();
+    $('#note').innerHTML = a.length ? Sk.h.alerts(a.slice(0, 2)) : '';
+  }
+}
+Sk.on('status', draw); Sk.on('vpn', draw);
+Sk.on('pickstart', () => openPanel('pick'));
+Sk.start();
+draw();
+</script>
+</body>
+</html>

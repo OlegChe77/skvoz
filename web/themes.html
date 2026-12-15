@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<title>Skvoz — цветовые темы</title>
+<style>
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: #15171c; color: #eef0f5; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    padding: 12px 20px; background: rgba(21, 23, 28, .92); backdrop-filter: blur(8px); border-bottom: 1px solid #2a2e37; }
+  h1 { font-size: 18px; margin: 0; }
+  .seg { display: flex; gap: 4px; background: #23262e; padding: 3px; border-radius: 9px; }
+  .seg button { font: inherit; border: 0; background: none; color: #aab; padding: 5px 12px; border-radius: 7px; cursor: pointer; }
+  .seg button.on { background: #eef0f5; color: #15171c; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 22px; padding: 20px; }
+  figure { margin: 0; background: #1d2027; border: 1px solid #2a2e37; border-radius: 14px; overflow: hidden; }
+  figure.chosen { outline: 3px solid #5ef2b4; }
+  .frame { position: relative; overflow: hidden; height: 470px; }
+  iframe { position: absolute; left: 0; top: 0; width: 1040px; height: 1000px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; }
+  figcaption b { font-size: 16px; }
+  figcaption small { display: block; color: #9aa0ad; }
+  .pick { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: 0; background: #eef0f5; color: #15171c; cursor: pointer; white-space: nowrap; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #2c313c; margin-right: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Skvoz — 7 цветовых тем</h1>
+  <div class="seg" id="page"><button class="on" data-p="vpn">Вкладка «VPN»</button><button data-p="bypass">Вкладка «Обход»</button></div>
+  <span id="msg" style="color:#9aa0ad">Выберите понравившийся — он сразу применится в программе. Потом можно сменить.</span>
+</header>
+<div class="grid" id="grid"></div>
+<script>
+const T = [
+  ['mint', 'Мята', 'Нынешний: спокойный, светлый или тёмный по системе'],
+  ['neon', 'Неон', 'Тёмно-синий, светящийся градиент, стеклянные карточки'],
+  ['aurora', 'Аврора', 'Северное сияние на тёмном фоне, крупное стекло'],
+  ['paper', 'Бумага', 'Тёплый газетный стиль, шрифт с засечками'],
+  ['term', 'Терминал', 'Чёрный экран, зелёный моноширинный шрифт'],
+  ['fluent', 'Fluent', 'Как Windows 11, светлый или тёмный по системе'],
+  ['sunset', 'Закат', 'Персиково-сиреневый градиент, мягкие круглые формы'],
+];
+let page = 'vpn';
+function draw() {
+  document.getElementById('grid').innerHTML = T.map(([id, name, d], i) =>
+    `<figure data-id="${id}"><div class="frame"><iframe loading="lazy" src="/?theme=${id}&page=${page}"></iframe></div>` +
+    `<figcaption><div><b><span class="num">${i + 1}</span>${name}</b><small>${d}</small></div><button class="pick" data-id="${id}">Выбрать</button></figcaption></figure>`).join('');
+  fit();
+  mark();
+}
+function fit() {
+  document.querySelectorAll('.frame').forEach((f) => {
+    const k = f.clientWidth / 1040;
+    f.querySelector('iframe').style.transform = `scale(${k})`;
+    f.style.height = Math.round(1000 * k * 0.9) + 'px';
+  });
+}
+async function mark() {
+  try {
+    const s = await (await fetch('/api/status')).json();
+    document.querySelectorAll('figure').forEach((f) => f.classList.toggle('chosen', f.dataset.id === (s.settings.theme || 'mint')));
+  } catch { /* программа закрыта */ }
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('.pick');
+  if (b) {
+    await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Skvoz': '1' }, body: JSON.stringify({ theme: b.dataset.id }) });
+    document.getElementById('msg').textContent = 'Выбран дизайн «' + T.find((t) => t[0] === b.dataset.id)[1] + '». Откройте программу — он уже там.';
+    mark();
+  }
+  const p = e.target.closest('#page button');
+  if (p) { page = p.dataset.p; document.querySelectorAll('#page button').forEach((x) => x.classList.toggle('on', x === p)); draw(); }
+});
+addEventListener('resize', fit);
+draw();
+</script>
+</body>
+</html>

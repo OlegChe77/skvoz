@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skvoz — вариант 3: панель из плиток</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="core.css">
+<style>
+  :root { --bg: #0a0e16; --card: #121a28; --text: #e6ebf3; --muted: #8592a8; --line: #222d40;
+    --accent: #2dd4bf; --accent-ink: #03201c; --accent-soft: #0f3532; --ok: #2dd4bf; --bad: #fb7185; --bad-soft: #3a1520;
+    --warn: #fbbf24; --warn-soft: #3a2c0c; --radius-sm: 9px; color-scheme: dark; }
+  body { padding: 18px 22px 30px; background: radial-gradient(900px 500px at 85% -10%, #12324a 0, transparent 60%), var(--bg); min-height: 100vh; }
+  .top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .top b { font-size: 19px; }
+  .top .sk-links { margin-left: auto; }
+  .top .sk-donate { background: transparent; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(150px, auto);
+    grid-template-areas: "byp byp vpn vpn" "byp byp png chk" "lst dns png chk" "eng set set lnk"; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; position: relative; overflow: hidden; }
+  .tile h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .tile h3 svg { width: 16px; height: 16px; }
+  .tile .more { margin-top: auto; align-self: flex-start; background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font-weight: 600; }
+  .t-byp { grid-area: byp; background: linear-gradient(160deg, #13283a, #121a28 60%); }
+  .t-vpn { grid-area: vpn; } .t-png { grid-area: png; } .t-chk { grid-area: chk; } .t-lst { grid-area: lst; } .t-dns { grid-area: dns; } .t-eng { grid-area: eng; } .t-set { grid-area: set; } .t-lnk { grid-area: lnk; }
+  .hero { display: flex; gap: 22px; align-items: center; flex: 1; }
+  .ring { width: 150px; height: 150px; flex: none; position: relative; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .in { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .ring .in b { font-size: 30px; line-height: 1; }
+  .ring .in small { color: var(--muted); font-size: 11.5px; }
+  .big-state { font-size: 26px; font-weight: 700; line-height: 1.15; }
+  .big-state.on { color: var(--accent); } .big-state.err { color: var(--bad); }
+  .tgl { width: 64px; height: 36px; border-radius: 99px; border: 0; background: #2a3447; position: relative; cursor: pointer; }
+  .tgl::after { content: ""; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #cbd5e1; transition: .2s; }
+  .tgl.on { background: var(--accent); } .tgl.on::after { left: 32px; background: #fff; }
+  .tgl.busy { background: var(--warn); }
+  .tgl:disabled { opacity: .6; cursor: progress; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .kv b { font-size: 20px; }
+  .bars { display: grid; gap: 7px; }
+  .bar { display: grid; grid-template-columns: 30px 1fr 54px; gap: 8px; align-items: center; font-size: 12.5px; cursor: pointer; }
+  .bar i { display: block; height: 8px; border-radius: 99px; background: var(--accent); }
+  .bar .track { background: #1d2738; border-radius: 99px; }
+  .bar span { text-align: right; color: var(--muted); }
+  .t-chk .sk-sites { grid-template-columns: 1fr; gap: 4px; }
+  .t-chk .sk-site { border: 0; padding: 3px 0; }
+  .t-chk .sk-site small { display: none; }
+  .t-chk .sk-check-head { margin: 0; }
+  .t-chk .sk-when { font-size: 12px; }
+  .counts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+  .counts b { display: block; font-size: 20px; }
+  .t-set .sk-check { margin: 4px 0; font-size: 13px; }
+  .t-lnk .sk-links { flex-direction: column; align-items: stretch; }
+  .t-lnk .sk-links a, .t-lnk .sk-quit { justify-content: center; width: 100%; }
+  .t-lnk .sk-donate, .t-lnk .sk-quit { background: transparent; }
+  .foot { margin-top: 16px; }
+  dialog { width: min(980px, 94vw); max-height: 88vh; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text); padding: 0; }
+  dialog::backdrop { background: rgba(3,6,12,.7); backdrop-filter: blur(3px); }
+  dialog header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; background: var(--card); border-bottom: 1px solid var(--line); z-index: 1; }
+  dialog header h2 { margin: 0; font-size: 18px; }
+  dialog .x { background: none; border: 0; color: var(--muted); cursor: pointer; }
+  dialog .x svg { width: 22px; height: 22px; }
+  dialog section { padding: 16px 20px 22px; }
+  dialog h4 { margin: 18px 0 8px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+  .m { display: none; } .m.on { display: block; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; grid-template-areas: "byp byp" "vpn vpn" "png chk" "lst dns" "set set" "eng lnk"; } }
+</style>
+</head>
+<body>
+<div class="top"><img src="../icon.svg" alt="" width="30" height="30"><b>Skvoz</b><span class="sk-muted" data-sk="version"></span><div data-sk="links"></div></div>
+<div data-sk="update" style="margin-bottom:14px"></div>
+<div data-sk="alerts"></div>
+<div class="grid">
+  <div class="tile t-byp">
+    <h3></h3>
+    <div class="hero">
+      <div class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#1d2738" stroke-width="3"/><circle id="ring" cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 100" pathLength="100"/></svg>
+        <div class="in"><div><b id="ring-n">—</b><br><small id="ring-t">сайтов<br>открывается</small></div></div></div>
+      <div style="display:grid;gap:10px;min-width:0">
+        <div id="b-state" class="big-state">…</div>
+        <div id="b-sub" class="sk-muted"></div>
+        <div class="sk-row" style="margin:0"><button class="tgl" id="b-tgl" data-act="toggle" aria-label="Включить или выключить обход"></button>
+          <button class="sk-btn primary" data-act="pick" id="b-pick">Подобрать стратегию</button><button class="sk-btn" data-modal="strats">Стратегии</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="tile t-vpn">
+    <h3></h3>
+    <div class="kv"><div><div id="v-state" class="big-state" style="font-size:21px">…</div><div id="v-sub" class="sk-muted"></div></div><button class="tgl" id="v-tgl" data-act="vpnPower" aria-label="Подключить или отключить VPN"></button></div>
+    <button class="more" data-modal="vpn">Страны и серверы →</button>
+  </div>
+  <div class="tile t-png"><h3></h3><div class="bars" id="bars"><span class="sk-muted">Пинг ещё не мерили</span></div>
+    <div class="sk-row" style="margin-top:auto"><button class="sk-btn small" data-act="vpnPing" id="png-b">Проверить пинг</button><span class="sk-muted sk-small" id="png-t"></span></div></div>
+  <div class="tile t-chk"><h3></h3><div data-sk="check"></div><button class="more" data-modal="test">Свои сайты →</button></div>
+  <div class="tile t-lst"><h3></h3><div class="counts" id="counts"></div><button class="more" data-modal="lists">Изменить →</button></div>
+  <div class="tile t-dns"><h3></h3><div class="kv"><b id="dns-st">…</b><button class="tgl" id="dns-tgl" data-act="doh" aria-label="Защищённый DNS"></button></div><span class="sk-muted sk-small">DNS-over-HTTPS в браузерах — против подмены адресов провайдером.</span></div>
+  <div class="tile t-eng"><h3></h3><b id="eng-v" style="font-size:20px">…</b><span class="sk-muted sk-small">zapret · github.com/bol-van</span>
+    <div class="sk-row" style="margin-top:auto"><button class="sk-btn small" data-act="install" id="eng-b">Обновить</button><button class="sk-btn small" data-modal="log">Журнал</button></div></div>
+  <div class="tile t-set"><h3></h3><div data-sk="settings" data-parts="toggles"></div><label class="sk-check"><input type="checkbox" id="all"><span>Обход для всех сайтов (кроме исключений)</span></label></div>
+  <div class="tile t-lnk"><h3></h3><div data-sk="links"></div><div data-sk="quit" data-label="Выключить и выйти"></div></div>
+</div>
+<div class="foot" data-sk="about"></div>
+
+<dialog id="dlg">
+  <header><h2 id="dlg-t"></h2><button class="x" id="dlg-x" aria-label="Закрыть"></button></header>
+  <section>
+    <div class="m" data-m="strats"><div data-sk="pick"></div><h4>Все стратегии</h4><div data-sk="strategies"></div><h4>Свои стратегии</h4><div data-sk="own"></div></div>
+    <div class="m" data-m="vpn"><div data-sk="vpnAlerts"></div><div data-sk="vpnTools"></div><div data-sk="vpnMethod"></div><h4>Страны</h4><div data-sk="vpnCountries"></div><h4>Серверы</h4><div data-sk="vpnServers"></div><p data-sk="vpnNote"></p></div>
+    <div class="m" data-m="lists"><div data-sk="lists" data-rows="14"></div></div>
+    <div class="m" data-m="test"><div data-sk="testsites"></div><h4>Последняя проверка</h4><div id="chk-full"></div></div>
+    <div class="m" data-m="log"><div data-sk="settings" data-parts="engine"></div><div data-sk="log"></div></div>
+  </section>
+</dialog>
+<script src="core.js"></script>
+<script>
+const { $, ICON, esc, h: H } = Sk;
+const TITLES = { byp: [ICON.wave, 'Обход блокировок'], vpn: [ICON.shield, 'VPN'], png: [ICON.signal, 'Пинг до стран'], chk: [ICON.sites, 'Проверка сайтов'],
+  lst: [ICON.list, 'Списки'], dns: [ICON.dns, 'Защищённый DNS'], eng: [ICON.chip, 'Движок'], set: [ICON.gear, 'Запуск'], lnk: [ICON.heart, 'Skvoz'] };
+for (const [k, [i, t]] of Object.entries(TITLES)) $('.t-' + k + ' h3').innerHTML = i + t;
+const MT = { strats: 'Стратегии', vpn: 'Серверы VPN', lists: 'Списки сайтов', test: 'Свои сайты для проверки', log: 'Движок и журнал' };
+$('#dlg-x').innerHTML = ICON.close;
+function modal(k) {
+  document.querySelectorAll('.m').forEach((m) => m.classList.toggle('on', m.dataset.m === k));
+  $('#dlg-t').textContent = MT[k];
+  if (!$('#dlg').open) $('#dlg').showModal();
+}
+$('#dlg-x').onclick = () => $('#dlg').close();
+$('#dlg').onclick = (e) => { if (e.target.id === 'dlg') $('#dlg').close(); };
+document.addEventListener('click', (e) => { const m = e.target.closest('[data-modal]'); if (m) modal(m.dataset.modal); if (e.target.closest('.bar')) modal('vpn'); });
+$('#all').onchange = (e) => Sk.setSetting('all_sites', e.target.checked);
+Sk.on('status', () => {
+  const S = Sk.S, b = Sk.bypass(), v = Sk.vpnState();
+  $('#b-state').textContent = b.text; $('#b-state').className = 'big-state ' + (b.on ? 'on' : b.key === 'err' ? 'err' : '');
+  $('#b-sub').textContent = b.sub;
+  $('#b-tgl').classList.toggle('on', !!(S && S.enabled)); $('#b-tgl').disabled = b.busy; $('#b-pick').disabled = b.busy;
+  const l = Sk.lastPick();
+  $('#ring').setAttribute('stroke-dasharray', l ? `${Math.round(100 * l.best_ok / l.total)} 100` : '0 100');
+  $('#ring-n').textContent = l ? `${l.best_ok}/${l.total}` : '—';
+  $('#ring-t').innerHTML = l ? `открылось<br>без обхода: ${l.base_ok}` : 'подбор ещё<br>не запускали';
+  $('#v-state').textContent = v.text; $('#v-state').className = 'big-state ' + (v.key === 'on' ? 'on' : '');
+  $('#v-sub').innerHTML = v.sub;
+  $('#v-tgl').classList.toggle('on', v.key === 'on'); $('#v-tgl').classList.toggle('busy', v.key === 'connecting'); $('#v-tgl').disabled = v.key === 'connecting';
+  if (!S) return;
+  $('#dns-st').textContent = S.doh.on ? 'Включён' : 'Выключен'; $('#dns-tgl').classList.toggle('on', S.doh.on);
+  $('#eng-v').textContent = S.zapret.version || 'не установлен'; $('#eng-b').textContent = S.zapret.version ? 'Обновить' : 'Установить';
+  if (document.activeElement !== $('#all')) $('#all').checked = !!S.settings.all_sites;
+});
+Sk.on('lists', () => { $('#counts').innerHTML = Object.entries(Sk.LIST_NAMES).map(([k, n]) => `<div><b>${Sk.listCount(k)}</b><span class="sk-muted">${n}</span></div>`).join(''); });
+Sk.on('check', () => { $('#chk-full').innerHTML = Sk.check ? H.checkList(Sk.check) : '<span class="sk-muted">Ещё не проверяли.</span>'; });
+Sk.on('vpn', () => {
+  const cs = Sk.countries().filter((c) => c.best != null).slice(0, 7);
+  const max = Math.max(300, ...cs.map((c) => c.best));
+  $('#bars').innerHTML = cs.length ? cs.map((c) => `<div class="bar" title="${esc(c.name)}">${H.flag(c.cc)}<div class="track"><i style="width:${Math.max(6, 100 * c.best / max)}%;background:var(--${{ good: 'ok', mid: 'warn', slow: 'bad' }[H.pingCls(c.best)]})"></i></div><span>${c.best} мс</span></div>`).join('') :
+    `<span class="sk-muted">${Sk.pinging ? 'Меряю пинг…' : Sk.V ? 'Пинг ещё не мерили' : 'Загружаю серверы…'}</span>`;
+  $('#png-b').disabled = Sk.pinging;
+  $('#png-t').textContent = Sk.V && Sk.V.items.length ? Sk.countries().length + ' стран' : '';
+});
+Sk.on('pickstart', () => modal('strats'));
+Sk.start();
+Sk.needVpn();
+if (Sk.qs.get('page') === 'vpn') modal('vpn');
+</script>
+</body>
+</html>

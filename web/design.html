@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skvoz — 7 вариантов интерфейса</title>
+<link rel="icon" href="icon.svg">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #15171c; color: #eef0f5; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    padding: 12px 20px; background: rgba(21, 23, 28, .94); backdrop-filter: blur(8px); border-bottom: 1px solid #2a2e37; }
+  h1 { font-size: 18px; margin: 0; }
+  .seg { display: flex; gap: 4px; background: #23262e; padding: 3px; border-radius: 9px; }
+  .seg button { font: inherit; border: 0; background: none; color: #aab; padding: 5px 12px; border-radius: 7px; cursor: pointer; }
+  .seg button.on { background: #eef0f5; color: #15171c; font-weight: 600; }
+  .msg { color: #9aa0ad; flex: 1 1 300px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--w, 600px)), 1fr)); gap: 22px; padding: 20px; }
+  figure { margin: 0; background: #1d2027; border: 1px solid #2a2e37; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  figure.fav { outline: 3px solid #f5c542; }
+  .frame { position: relative; overflow: hidden; background: #0e1014; }
+  iframe { position: absolute; top: 0; border: 0; transform-origin: 0 0; background: #fff; }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; margin-top: auto; }
+  figcaption b { font-size: 16px; }
+  figcaption small { display: block; color: #9aa0ad; }
+  .acts { display: flex; gap: 6px; flex: none; }
+  .acts a, .acts button { font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 8px; border: 1px solid #3a3f4b; background: none; color: #eef0f5; cursor: pointer; white-space: nowrap; text-decoration: none; }
+  .acts a { background: #eef0f5; color: #15171c; border-color: #eef0f5; }
+  .acts .star.on { background: #f5c542; color: #15171c; border-color: #f5c542; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #2c313c; margin-right: 8px; font-size: 13px; }
+  .live { font-size: 12px; color: #6b7280; padding: 0 20px 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Skvoz — 7 вариантов интерфейса</h1>
+  <div class="seg" id="page"><button class="on" data-p="bypass">Обход</button><button data-p="vpn">VPN</button></div>
+  <div class="seg" id="size"><button data-w="460">Мелко</button><button class="on" data-w="600">Средне</button><button data-w="900">Крупно</button></div>
+  <span class="msg">Это живые прототипы на настоящих данных программы: в окошках можно нажимать. «Открыть» — во весь экран. Звёздочкой отметьте понравившиеся.</span>
+</header>
+<div class="grid" id="grid"></div>
+<p class="live">Все варианты используют один и тот же набор функций нынешнего интерфейса (designs/core.js) — отличаются компоновкой и устройством. Кнопки «Включить», «Подключить», «Выйти» в прототипах настоящие.</p>
+<script>
+// [файл, название, описание, ширина и высота окна прототипа]
+const D = [
+  ['1-sidebar', 'Боковая панель', 'Разделы слева: Главная, VPN, Списки, Стратегии, Настройки', 1100, 760],
+  ['2-minimal', 'Минимализм', 'Одна большая кнопка в центре, остальное — в выдвижных панелях', 1100, 760],
+  ['3-tiles', 'Панель из плиток', 'Обход, VPN, пинг, проверка сайтов, DNS — всё на одном экране', 1100, 860],
+  ['4-atlas', 'Атлас стран', 'VPN — карта пинга и сетка флагов; обход — отдельная плитка слева', 1100, 860],
+  ['5-widget', 'Окно-виджет', 'Узкое высокое окно, как меню в трее Windows 11', 420, 780],
+  ['6-wizard', 'Мастер для новичка', 'Пошаговая настройка, затем обычный экран с вкладками', 1100, 760],
+  ['7-mobile', 'Мобильный стиль', 'Нижняя навигация, полноэкранные карточки, панели снизу', 460, 880],
+];
+let page = 'bypass';
+const favs = new Set(JSON.parse(localStorage.getItem('skvoz-design-favs') || '[]'));
+function src(f) { return `designs/${f}.html?` + (page === 'vpn' ? 'page=vpn' : f === '6-wizard' ? 'wizard=1' : ''); }
+function draw() {
+  document.getElementById('grid').innerHTML = D.map(([f, name, d, w, h], i) =>
+    `<figure data-f="${f}" class="${favs.has(f) ? 'fav' : ''}"><div class="frame" data-w="${w}" data-h="${h}"><iframe loading="lazy" title="${name}" src="${src(f)}" style="width:${w}px;height:${h}px"></iframe></div>` +
+    `<figcaption><div><b><span class="num">${i + 1}</span>${name}</b><small>${d}</small></div><div class="acts"><button class="star${favs.has(f) ? ' on' : ''}" data-star="${f}" title="Нравится">★</button><a href="${src(f)}" target="_blank" rel="noopener">Открыть</a></div></figcaption></figure>`).join('');
+  fit();
+}
+function fit() {
+  document.querySelectorAll('.frame').forEach((fr) => {
+    const w = +fr.dataset.w, h = +fr.dataset.h, box = fr.clientWidth;
+    const maxH = Math.round(box * 0.68);
+    const k = Math.min(box / w, maxH / h);
+    const ifr = fr.querySelector('iframe');
+    ifr.style.transform = `scale(${k})`;
+    ifr.style.left = Math.round((box - w * k) / 2) + 'px';
+    fr.style.height = maxH + 'px';
+  });
+}
+document.addEventListener('click', (e) => {
+  const p = e.target.closest('#page button');
+  if (p) { page = p.dataset.p; document.querySelectorAll('#page button').forEach((x) => x.classList.toggle('on', x === p)); draw(); }
+  const s = e.target.closest('#size button');
+  if (s) { document.querySelectorAll('#size button').forEach((x) => x.classList.toggle('on', x === s)); document.getElementById('grid').style.setProperty('--w', s.dataset.w + 'px'); fit(); }
+  const st = e.target.closest('[data-star]');
+  if (st) {
+    const f = st.dataset.star;
+    favs.has(f) ? favs.delete(f) : favs.add(f);
+    localStorage.setItem('skvoz-design-favs', JSON.stringify([...favs]));
+    st.classList.toggle('on', favs.has(f));
+    st.closest('figure').classList.toggle('fav', favs.has(f));
+  }
+});
+addEventListener('resize', fit);
+draw();
+</script>
+</body>
+</html>

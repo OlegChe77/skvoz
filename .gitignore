@@ -1,0 +1,17 @@
+# user data, caches, bundled binaries
+data/
+cache/
+python/
+python.tmp/
+zapret/
+xray/
+dist/
+__pycache__/
+*.pyc
+*.log
+*.tmp
+*.bak
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

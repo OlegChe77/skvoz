@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skvoz — вариант 1: боковая панель</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="core.css">
+<style>
+  :root { --bg: #f3f4f6; --card: #fff; --text: #111827; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #0f9d76; --accent-soft: #dcf5ec; --ok: #0f9d76; --side: #0f172a; --side-text: #cbd5e1; }
+  body { display: grid; grid-template-columns: 232px 1fr; height: 100vh; overflow: hidden; }
+  aside { background: var(--side); color: var(--side-text); display: flex; flex-direction: column; padding: 18px 12px; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 18px; color: #fff; font-size: 18px; font-weight: 700; }
+  .brand small { font-weight: 400; font-size: 12px; color: #64748b; }
+  nav button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 9px; background: none;
+    color: inherit; cursor: pointer; text-align: left; font-size: 14.5px; }
+  nav button:hover { background: #1e293b; }
+  nav button.on { background: #1e293b; color: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+  nav button em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: #334155; color: #94a3b8; }
+  nav button em.on { background: var(--accent); color: #fff; }
+  nav button em.err { background: #b91c1c; color: #fff; }
+  aside .grow { flex: 1; }
+  aside .sk-links { flex-direction: column; align-items: stretch; padding: 0 4px; }
+  aside .sk-donate { background: transparent; border-color: #334155; color: #e2e8f0; justify-content: center; }
+  aside .sk-contact { justify-content: center; }
+  aside .sk-quit { width: calc(100% - 8px); margin: 10px 4px 0; background: transparent; border-color: #334155; color: #94a3b8; }
+  main { overflow-y: auto; padding: 26px 34px 40px; }
+  main h1 { font-size: 24px; margin: 0 0 4px; }
+  main .lead { color: var(--muted); margin: 0 0 18px; }
+  section.page { max-width: 1060px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .stat { display: flex; flex-direction: column; gap: 10px; }
+  .stat .top { display: flex; align-items: center; gap: 14px; }
+  .stat .ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: #f1f5f9; color: #64748b; }
+  .stat .ic svg { width: 24px; height: 24px; }
+  .stat.on .ic { background: var(--accent-soft); color: var(--accent); }
+  .stat.err .ic { background: var(--bad-soft); color: var(--bad); }
+  .stat .t b { font-size: 18px; display: block; }
+  .stat .t span { color: var(--muted); font-size: 13px; }
+  .switch { margin-left: auto; width: 52px; height: 30px; border-radius: 99px; border: 0; background: #cbd5e1; position: relative; cursor: pointer; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { left: 25px; }
+  .switch.busy { background: #f59e0b; }
+  .switch:disabled { opacity: .6; cursor: progress; }
+  [data-sk="alerts"], [data-sk="vpnAlerts"], [data-sk="update"] { margin-bottom: 14px; }
+  @media (max-width: 820px) { body { grid-template-columns: 64px 1fr; } nav button span, .brand span, aside .sk-links span, aside .sk-quit span, nav button em { display: none; } aside .sk-donate, aside .sk-contact { padding: 8px; } .duo { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><img src="../icon.svg" alt="" width="28" height="28"><span>Skvoz <small data-sk="version"></small></span></div>
+  <nav id="nav">
+    <button data-page="home" class="on"></button>
+    <button data-page="vpn"></button>
+    <button data-page="lists"></button>
+    <button data-page="strats"></button>
+    <button data-page="settings"></button>
+  </nav>
+  <div class="grow"></div>
+  <div data-sk="links"></div>
+  <div data-sk="quit" data-label="Выключить и выйти"></div>
+</aside>
+<main>
+  <div data-sk="update"></div>
+
+  <section class="page" id="p-home">
+    <h1>Главная</h1>
+    <p class="lead">Состояние обхода и VPN. Окно можно закрыть — обход продолжит работать.</p>
+    <div data-sk="alerts"></div>
+    <div class="duo">
+      <div class="card stat" id="st-bypass">
+        <div class="top"><div class="ic"></div><div class="t"><b></b><span></span></div><button class="switch" data-act="toggle" aria-label="Включить или выключить обход"></button></div>
+        <div class="sk-row"><button class="sk-btn primary" data-act="pick">Подобрать лучшую стратегию</button></div>
+      </div>
+      <div class="card stat" id="st-vpn">
+        <div class="top"><div class="ic"></div><div class="t"><b></b><span></span></div><button class="switch" data-act="vpnPower" aria-label="Подключить или отключить VPN"></button></div>
+        <div class="sk-row"><button class="sk-btn" data-go="vpn">Выбрать страну и сервер</button></div>
+      </div>
+    </div>
+    <div class="card"><h2>Проверка сайтов</h2><div data-sk="check"></div></div>
+  </section>
+
+  <section class="page" id="p-vpn" hidden>
+    <h1>VPN</h1>
+    <p class="lead">Бесплатные серверы-добровольцы VPN Gate. Сначала самые быстрые от вас.</p>
+    <div data-sk="vpnAlerts"></div>
+    <div class="card"><div data-sk="vpnTools"></div><div data-sk="vpnMethod"></div></div>
+    <div class="card"><h2>Страны</h2><div data-sk="vpnCountries"></div></div>
+    <div class="card"><div data-sk="vpnServers"></div><p data-sk="vpnNote"></p></div>
+  </section>
+
+  <section class="page" id="p-lists" hidden>
+    <h1>Списки сайтов</h1>
+    <p class="lead">Для каких сайтов работает обход и какие сайты проверять при подборе.</p>
+    <div class="card"><h2>Через какие сайты работает обход</h2><div data-sk="lists"></div></div>
+    <div class="card"><h2>Свои сайты для проверки</h2><div data-sk="testsites"></div></div>
+  </section>
+
+  <section class="page" id="p-strats" hidden>
+    <h1>Стратегии</h1>
+    <p class="lead">Способы обмануть DPI провайдера. Подбор проверит каждый на ваших сайтах.</p>
+    <div class="card"><h2>Подбор стратегии</h2><div data-sk="pick"></div></div>
+    <div class="card"><h2>Все стратегии</h2><div data-sk="strategies"></div></div>
+    <div class="card"><h2>Свои стратегии (для опытных)</h2><div data-sk="own"></div></div>
+  </section>
+
+  <section class="page" id="p-settings" hidden>
+    <h1>Настройки</h1>
+    <p class="lead">Запуск, DNS, движок и журнал.</p>
+    <div class="card"><div data-sk="settings"></div></div>
+    <div class="card"><h2>Журнал</h2><div data-sk="log"></div></div>
+    <div class="card" data-sk="about"></div>
+  </section>
+</main>
+<script src="core.js"></script>
+<script>
+const { $, ICON } = Sk;
+const NAV = { home: ['home', 'Главная'], vpn: ['globe', 'VPN'], lists: ['list', 'Списки'], strats: ['bolt', 'Стратегии'], settings: ['gear', 'Настройки'] };
+document.querySelectorAll('#nav button').forEach((b) => { const [i, t] = NAV[b.dataset.page]; b.innerHTML = `${ICON[i]}<span>${t}</span>` + (b.dataset.page === 'home' || b.dataset.page === 'vpn' ? '<em></em>' : ''); });
+function go(p) {
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === p));
+  document.querySelectorAll('.page').forEach((s) => { s.hidden = s.id !== 'p-' + p; });
+  $('main').scrollTop = 0;
+}
+document.addEventListener('click', (e) => { const n = e.target.closest('[data-page],[data-go]'); if (n) go(n.dataset.page || n.dataset.go); });
+$('#st-bypass .ic').innerHTML = ICON.wave;
+$('#st-vpn .ic').innerHTML = ICON.shield;
+Sk.on('status', () => {
+  const b = Sk.bypass(), v = Sk.vpnState();
+  const sb = $('#st-bypass');
+  sb.className = 'card stat ' + (b.on ? 'on' : b.key === 'err' ? 'err' : '');
+  sb.querySelector('b').textContent = b.text;
+  sb.querySelector('.t span').textContent = b.sub;
+  sb.querySelector('.switch').classList.toggle('on', !!(Sk.S && Sk.S.enabled));
+  sb.querySelector('.switch').disabled = b.busy;
+  sb.querySelector('[data-act=pick]').disabled = b.busy;
+  const sv = $('#st-vpn');
+  sv.className = 'card stat ' + (v.key === 'on' ? 'on' : '');
+  sv.querySelector('b').textContent = v.text;
+  sv.querySelector('.t span').innerHTML = v.sub;
+  const sw = sv.querySelector('.switch');
+  sw.classList.toggle('on', v.key === 'on'); sw.classList.toggle('busy', v.key === 'connecting'); sw.disabled = v.key === 'connecting';
+  const e1 = $('#nav [data-page=home] em'), e2 = $('#nav [data-page=vpn] em');
+  e1.textContent = b.on ? 'вкл' : b.key === 'err' ? 'сбой' : 'выкл'; e1.className = b.on ? 'on' : b.key === 'err' ? 'err' : '';
+  e2.textContent = v.key === 'on' ? v.conn.cc : v.key === 'connecting' ? '…' : 'выкл'; e2.className = v.key === 'on' ? 'on' : '';
+});
+Sk.on('pickstart', () => go('strats'));
+Sk.start();
+if (Sk.qs.get('page') === 'vpn') go('vpn');
+</script>
+</body>
+</html>

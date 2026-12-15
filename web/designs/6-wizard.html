@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skvoz — вариант 6: мастер для новичка</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="core.css">
+<style>
+  :root { --bg: #f5f5fb; --card: #fff; --text: #1e1b3a; --muted: #6e6a8a; --line: #e4e2f0;
+    --accent: #5b4fe0; --accent-ink: #fff; --accent-soft: #ecebff; --ok: #16a37a; --radius-sm: 10px; }
+  body { min-height: 100vh; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 14px 26px; }
+  .top b { font-size: 18px; }
+  .top .sk-links { margin-left: auto; }
+  /* мастер */
+  .wiz { max-width: 760px; margin: 10px auto 40px; padding: 0 20px; }
+  .steps { display: flex; gap: 6px; margin-bottom: 20px; }
+  .steps i { flex: 1; height: 6px; border-radius: 99px; background: var(--line); }
+  .steps i.done { background: var(--accent); }
+  .steps i.cur { background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%); }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 34px 38px; box-shadow: 0 20px 50px -30px rgba(60,50,160,.35); }
+  .step .n { font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+  .step h1 { font-size: 28px; margin: 6px 0 10px; letter-spacing: -.3px; }
+  .step .lead { color: var(--muted); font-size: 15px; margin: 0 0 20px; max-width: 600px; }
+  .state-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 99px; background: var(--accent-soft); font-weight: 600; margin-bottom: 14px; }
+  .state-pill.ok { background: #dcf5ec; color: #0b6b50; }
+  .state-pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .nav { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .nav .sk-btn { padding: 10px 20px; }
+  .big-b { padding: 14px 24px !important; font-size: 16px; border-radius: 12px !important; }
+  .feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 10px 0 0; }
+  .feat div { background: var(--bg); border-radius: 14px; padding: 14px; }
+  .feat svg { width: 26px; height: 26px; color: var(--accent); }
+  .feat b { display: block; margin: 6px 0 2px; }
+  .feat span { color: var(--muted); font-size: 13px; }
+  .sk-check { font-size: 15px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; }
+  .summary { display: grid; gap: 8px; margin: 10px 0; }
+  .summary div { display: flex; justify-content: space-between; padding: 10px 14px; background: var(--bg); border-radius: 10px; }
+  /* обычный экран */
+  .app { max-width: 1100px; margin: 0 auto; padding: 0 26px 40px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .tabs button { border: 0; background: none; padding: 10px 16px; cursor: pointer; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; display: flex; gap: 7px; align-items: center; }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .tabs .rewiz { margin-left: auto; color: var(--accent); font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 18px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .hero { display: flex; gap: 18px; align-items: center; }
+  .pw { width: 76px; height: 76px; border-radius: 50%; border: 0; background: var(--accent-soft); color: var(--accent); cursor: pointer; display: grid; place-items: center; flex: none; }
+  .pw svg { width: 32px; height: 32px; }
+  .pw.on { background: var(--accent); color: #fff; box-shadow: 0 0 0 8px var(--accent-soft); }
+  .pw:disabled { opacity: .6; cursor: progress; }
+  .hero .st { font-size: 22px; font-weight: 700; }
+  .pg { display: none; } .pg.on { display: block; }
+  @media (max-width: 860px) { .cols, .feat { grid-template-columns: 1fr; } .step { padding: 24px; } }
+</style>
+</head>
+<body>
+<div class="top"><img src="../icon.svg" alt="" width="28" height="28"><b>Skvoz</b><span class="sk-muted" data-sk="version"></span><div data-sk="links"></div></div>
+
+<div class="wiz" id="wiz" hidden>
+  <div class="steps" id="steps"></div>
+  <div class="step" data-s="0">
+    <div class="n">Добро пожаловать</div><h1>Настроим Skvoz за пару минут</h1>
+    <p class="lead">Программа помогает открыть заблокированные сайты. Мастер проведёт по шагам: поставит движок, подберёт способ обхода под вашего провайдера и включит его.</p>
+    <div class="feat"><div><span class="i-wave"></span><b>Обход без VPN</b><span>Трафик идёт напрямую, скорость не падает.</span></div><div><span class="i-bolt"></span><b>Сам подберёт</b><span>Проверит 12 способов на вашем провайдере.</span></div><div><span class="i-globe"></span><b>VPN, если нужно</b><span>Бесплатные серверы для сайтов, закрытых по IP.</span></div></div>
+  </div>
+  <div class="step" data-s="1">
+    <div class="n">Шаг 1 из 4</div><h1>Движок обхода</h1>
+    <p class="lead">Skvoz работает на открытом движке zapret. Программа скачает его с официального GitHub и сверит контрольную сумму.</p>
+    <div class="state-pill" id="w-eng"></div>
+    <div><button class="sk-btn primary big-b" data-act="install" id="w-eng-b">Установить zapret</button></div>
+    <div data-sk="alerts" style="margin-top:14px"></div>
+  </div>
+  <div class="step" data-s="2">
+    <div class="n">Шаг 2 из 4</div><h1>Подбор способа обхода</h1>
+    <p class="lead">Программа по очереди попробует все способы и проверит, какие сайты открываются. Это займёт 1–3 минуты — лучший включится сам.</p>
+    <div data-sk="pick" data-compact="1"></div>
+    <details style="margin-top:10px"><summary class="sk-muted">Добавить свои сайты для проверки</summary><div data-sk="testsites" style="margin-top:8px"></div></details>
+  </div>
+  <div class="step" data-s="3">
+    <div class="n">Шаг 3 из 4</div><h1>Защищённый DNS</h1>
+    <p class="lead">Провайдер может подменять адреса сайтов. Защищённый DNS (DNS-over-HTTPS) в Edge, Chrome, Яндекс.Браузере и Firefox это обходит. Включается политикой — браузер напишет «управляется организацией». Рекомендуем включить.</p>
+    <div class="state-pill" id="w-dns"></div>
+    <div><button class="sk-btn primary big-b" data-act="doh" id="w-dns-b">Включить</button></div>
+  </div>
+  <div class="step" data-s="4">
+    <div class="n">Шаг 4 из 4</div><h1>Как запускать</h1>
+    <p class="lead">Окно можно будет закрыть — обход продолжит работать в фоне.</p>
+    <div data-sk="settings" data-parts="toggles"></div>
+  </div>
+  <div class="step" data-s="5">
+    <div class="n">Готово</div><h1>Всё настроено</h1>
+    <div class="summary" id="w-sum"></div>
+    <p class="lead">Если какой-то сайт не открывается и с обходом — на вкладке «VPN» есть бесплатные серверы в других странах.</p>
+  </div>
+  <div class="nav"><button class="sk-btn" id="w-back">Назад</button><button class="sk-btn ghost" id="w-skip">Пропустить мастер</button><button class="sk-btn primary" id="w-next">Начать</button></div>
+</div>
+
+<div class="app" id="app" hidden>
+  <div class="tabs" id="tabs"><button data-p="bypass" class="on">Обход</button><button data-p="vpn">VPN</button><button data-p="lists">Списки</button><button data-p="settings">Настройки</button><button class="rewiz" id="rewiz">Пройти мастер заново</button></div>
+  <div data-sk="update" style="margin-bottom:14px"></div>
+  <div class="pg on" data-p="bypass">
+    <div class="cols">
+      <div>
+        <div class="card hero"><button class="pw" id="pw" data-act="toggle" aria-label="Включить или выключить обход"></button><div><div class="st" id="st"></div><div class="sk-muted" id="sub"></div></div></div>
+        <div data-sk="alerts"></div>
+        <div class="card"><h2>Подбор стратегии</h2><div data-sk="pick"></div></div>
+      </div>
+      <div><div class="card"><h2>Проверка сайтов</h2><div data-sk="check"></div></div><div class="card"><h2>Свои сайты для проверки</h2><div data-sk="testsites"></div></div></div>
+    </div>
+  </div>
+  <div class="pg" data-p="vpn">
+    <div class="card hero"><button class="pw" id="vpw" data-act="vpnPower" aria-label="VPN"></button><div><div class="st" id="vst"></div><div class="sk-muted" id="vsub"></div></div></div>
+    <div data-sk="vpnAlerts"></div>
+    <div class="card"><div data-sk="vpnTools"></div><div data-sk="vpnMethod"></div><h2 style="margin-top:14px">Страны</h2><div data-sk="vpnCountries"></div></div>
+    <div class="card"><div data-sk="vpnServers"></div><p data-sk="vpnNote"></p></div>
+  </div>
+  <div class="pg" data-p="lists"><div class="card"><h2>Через какие сайты работает обход</h2><div data-sk="lists" data-rows="12"></div></div></div>
+  <div class="pg" data-p="settings">
+    <div class="cols">
+      <div><div class="card"><h2>Настройки</h2><div data-sk="settings"></div></div><div class="card"><h2>Журнал</h2><div data-sk="log"></div></div></div>
+      <div><div class="card"><h2>Все стратегии</h2><div data-sk="strategies"></div></div><div class="card"><h2>Свои стратегии</h2><div data-sk="own"></div></div></div>
+    </div>
+    <div class="card"><div data-sk="about"></div><div class="sk-row"><div data-sk="quit"></div></div></div>
+  </div>
+</div>
+<script src="core.js"></script>
+<script>
+const { $, ICON, esc } = Sk;
+document.querySelectorAll('.i-wave').forEach((e) => { e.innerHTML = ICON.wave; });
+document.querySelectorAll('.i-bolt').forEach((e) => { e.innerHTML = ICON.bolt; });
+document.querySelectorAll('.i-globe').forEach((e) => { e.innerHTML = ICON.globe; });
+$('#pw').innerHTML = ICON.power; $('#vpw').innerHTML = ICON.shield;
+const LAST = 5;
+let step = 0;
+function showWizard(on) {
+  $('#wiz').hidden = !on; $('#app').hidden = on;
+}
+function finish() { try { localStorage.setItem('skvoz-wizard-done', '1'); } catch { /* нет хранилища */ } showWizard(false); }
+function go(s) {
+  step = Math.max(0, Math.min(LAST, s));
+  document.querySelectorAll('.step').forEach((x) => { x.hidden = +x.dataset.s !== step; });
+  $('#steps').innerHTML = Array.from({ length: LAST + 1 }, (_, i) => `<i class="${i < step ? 'done' : i === step ? 'cur' : ''}"></i>`).join('');
+  $('#w-back').style.visibility = step ? 'visible' : 'hidden';
+  $('#w-skip').hidden = step === LAST;
+  $('#w-next').textContent = step === 0 ? 'Начать' : step === LAST ? 'Открыть программу' : 'Дальше';
+  drawWiz();
+}
+$('#w-back').onclick = () => go(step - 1);
+$('#w-skip').onclick = finish;
+$('#w-next').onclick = () => (step === LAST ? finish() : go(step + 1));
+$('#rewiz').onclick = () => { showWizard(true); go(0); };
+function drawWiz() {
+  const S = Sk.S;
+  if (!S) return;
+  const z = S.zapret.version;
+  $('#w-eng').className = 'state-pill ' + (z ? 'ok' : 'bad');
+  $('#w-eng').textContent = z ? '✓ Установлен zapret ' + z : S.busy ? 'Устанавливаю…' : 'Ещё не установлен';
+  $('#w-eng-b').textContent = z ? 'Обновить' : 'Установить zapret';
+  $('#w-eng-b').className = 'sk-btn big-b ' + (z ? '' : 'primary');
+  $('#w-dns').className = 'state-pill ' + (S.doh.on ? 'ok' : '');
+  $('#w-dns').textContent = S.doh.on ? '✓ Защищённый DNS включён' : 'Сейчас выключен';
+  $('#w-dns-b').textContent = S.doh.on ? 'Выключить' : 'Включить';
+  $('#w-dns-b').className = 'sk-btn big-b ' + (S.doh.on ? '' : 'primary');
+  const b = Sk.bypass(), l = Sk.lastPick();
+  $('#w-sum').innerHTML = [['Движок', z || 'не установлен'], ['Обход', b.text], ['Стратегия', S.strategy ? S.strategy.name : 'не выбрана'],
+    ['Открывается сайтов', l ? `${l.best_ok} из ${l.total} (без обхода — ${l.base_ok})` : '—'], ['Защищённый DNS', S.doh.on ? 'включён' : 'выключен'], ['Автозапуск', S.settings.autostart ? 'да' : 'нет']]
+    .map(([k, v]) => `<div><span class="sk-muted">${k}</span><b>${esc(v)}</b></div>`).join('');
+  if (step === 2) $('#w-next').disabled = !!S.picking;
+  else $('#w-next').disabled = false;
+}
+$('#tabs').onclick = (e) => {
+  const b = e.target.closest('[data-p]');
+  if (!b) return;
+  document.querySelectorAll('#tabs [data-p]').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pg').forEach((x) => x.classList.toggle('on', x.dataset.p === b.dataset.p));
+};
+Sk.on('status', () => {
+  drawWiz();
+  const b = Sk.bypass(), v = Sk.vpnState();
+  $('#st').textContent = b.text; $('#sub').textContent = b.sub;
+  $('#pw').classList.toggle('on', b.on); $('#pw').disabled = b.busy;
+  $('#vst').textContent = v.text; $('#vsub').innerHTML = v.sub;
+  $('#vpw').classList.toggle('on', v.key === 'on'); $('#vpw').disabled = v.key === 'connecting';
+});
+Sk.start();
+let done = false;
+try { done = localStorage.getItem('skvoz-wizard-done') === '1'; } catch { /* нет хранилища */ }
+const w = Sk.qs.get('wizard');
+if (Sk.qs.get('page') === 'vpn') { showWizard(false); $('#tabs [data-p=vpn]').click(); }
+else if (w === '1' || (w !== '0' && !done)) { showWizard(true); go(0); }
+else showWizard(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skvoz — вариант 4: атлас стран</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="core.css">
+<style>
+  :root { --bg: #efeadf; --card: #fbf8f1; --text: #1f2a37; --muted: #75705f; --line: #ddd5c4;
+    --accent: #0e7c86; --accent-ink: #fff; --accent-soft: #d6ece9; --ok: #2f8f5b; --warn: #b7791f; --bad: #c2410c;
+    --serif: Georgia, "Times New Roman", serif; --radius-sm: 6px; }
+  body { min-height: 100vh; background-image: radial-gradient(#d9d2c1 1px, transparent 1px); background-size: 22px 22px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 26px; border-bottom: 1px solid var(--line); background: rgba(251,248,241,.9); position: sticky; top: 0; z-index: 3; }
+  header h1 { font: 700 22px var(--serif); margin: 0; }
+  header .sk-links { margin-left: auto; }
+  .wrap { display: grid; grid-template-columns: 340px 1fr; gap: 22px; padding: 20px 26px 30px; align-items: start; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  h2 { font: 700 19px var(--serif); margin: 0 0 4px; }
+  .eyebrow { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  /* обход — отдельная плитка слева */
+  .bp { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; }
+  .bp-head { display: flex; gap: 12px; align-items: center; margin: 10px 0 12px; }
+  .bp-head .st { font: 700 18px var(--serif); }
+  .bp-head .st.on { color: var(--ok); } .bp-head .st.err { color: var(--bad); }
+  .pw { margin-left: auto; width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; display: grid; place-items: center; flex: none; }
+  .pw svg { width: 24px; height: 24px; }
+  .pw.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .pw:disabled { opacity: .6; cursor: progress; }
+  details { border-top: 1px solid var(--line); }
+  summary { cursor: pointer; padding: 10px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+  summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+  details[open] summary::after { content: "–"; }
+  details > div { padding-bottom: 12px; }
+  .bp .sk-sites { grid-template-columns: 1fr; }
+  /* VPN */
+  .vpn-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .vpn-head .st { font: 700 24px var(--serif); }
+  .vpn-head .st.on { color: var(--ok); }
+  .vpn-head .acts { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .map { margin: 14px 0 4px; position: relative; }
+  .map svg { width: 100%; height: auto; display: block; }
+  .map .dot { cursor: pointer; transition: r .15s; }
+  .map .dot:hover { r: 7; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); justify-content: center; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  .flags { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 16px; }
+  .fl { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 8px; cursor: pointer; text-align: left; }
+  .fl:hover { border-color: var(--accent); }
+  .fl.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .fl .cc { width: 66px; height: 44px; font-size: 14px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+  .fl b { font: 700 17px var(--serif); }
+  .fl .meta { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); }
+  .fl .sk-btn { justify-self: start; }
+  .srv { margin-top: 18px; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } .bp { position: static; max-height: none; } }
+</style>
+</head>
+<body>
+<header><img src="../icon.svg" alt="" width="30" height="30"><h1>Skvoz</h1><span class="sk-muted" data-sk="version"></span><div data-sk="links"></div></header>
+<div class="wrap">
+  <aside class="panel bp">
+    <div class="eyebrow">Обход блокировок · без VPN</div>
+    <div class="bp-head"><div><div class="st" id="b-st">…</div><div class="sk-muted sk-small" id="b-sub"></div></div><button class="pw" id="b-pw" data-act="toggle" aria-label="Включить или выключить обход"></button></div>
+    <div data-sk="update"></div>
+    <div data-sk="alerts"></div>
+    <details id="d-pick"><summary>Подбор стратегии</summary><div data-sk="pick" data-compact="1"></div></details>
+    <details><summary>Проверка сайтов</summary><div data-sk="check"></div></details>
+    <details><summary>Свои сайты для проверки</summary><div data-sk="testsites"></div></details>
+    <details><summary>Списки сайтов</summary><div data-sk="lists" data-rows="8"></div></details>
+    <details><summary>Все стратегии</summary><div data-sk="strategies"></div><div data-sk="own"></div></details>
+    <details><summary>Настройки</summary><div data-sk="settings"></div></details>
+    <details><summary>Журнал</summary><div data-sk="log"></div></details>
+    <details><summary>О программе</summary><div data-sk="about"></div><div class="sk-row"><div data-sk="quit"></div></div></details>
+  </aside>
+  <main>
+    <div class="panel">
+      <div class="eyebrow">VPN · серверы-добровольцы VPN Gate</div>
+      <div class="vpn-head"><div><div class="st" id="v-st">…</div><div class="sk-muted" id="v-sub"></div></div>
+        <div class="acts"><button class="sk-btn primary" id="v-pw" data-act="vpnPower">Подключить самый быстрый</button><button class="sk-btn" data-act="vpnPing" id="v-ping">Пинг</button><button class="sk-btn" data-act="vpnRefresh">Обновить</button></div></div>
+      <div class="sk-row" data-sk="vpnMethod"></div>
+      <div data-sk="vpnAlerts"></div>
+      <div class="map" id="map"></div>
+      <div class="legend"><span><i style="background:var(--ok)"></i>до 90 мс</span><span><i style="background:var(--warn)"></i>до 200 мс</span><span><i style="background:var(--bad)"></i>дальше</span><span><i style="background:#b9b09c"></i>не ответил</span><span>Чем ближе к центру — тем быстрее</span></div>
+    </div>
+    <div class="flags" id="flags"></div>
+    <div class="panel srv"><div data-sk="vpnServers"></div><p data-sk="vpnNote"></p></div>
+  </main>
+</div>
+<script src="core.js"></script>
+<script>
+const { $, ICON, esc, h: H } = Sk;
+$('#b-pw').innerHTML = ICON.power;
+Sk.on('status', () => {
+  const b = Sk.bypass(), v = Sk.vpnState();
+  $('#b-st').textContent = b.text; $('#b-st').className = 'st ' + (b.on ? 'on' : b.key === 'err' ? 'err' : '');
+  $('#b-sub').textContent = b.sub;
+  $('#b-pw').classList.toggle('on', b.on); $('#b-pw').disabled = b.busy;
+  $('#v-st').textContent = v.text; $('#v-st').className = 'st ' + (v.key === 'on' ? 'on' : '');
+  $('#v-sub').innerHTML = v.sub;
+  $('#v-pw').textContent = v.key === 'on' ? 'Отключить' : v.key === 'connecting' ? 'Подключаюсь…' : Sk.country ? 'Подключить быстрейший в стране' : 'Подключить самый быстрый';
+  $('#v-pw').disabled = v.key === 'connecting';
+});
+const COL = { good: 'var(--ok)', mid: 'var(--warn)', slow: 'var(--bad)', none: '#b9b09c' };
+function drawMap() {
+  const W = 640, Hh = 300, cx = W / 2, cy = Hh - 12, R = 270;
+  const cs = Sk.countries(), all = Sk.servers();
+  const rad = (ms) => ms == null ? R : 34 + (R - 34) * Math.min(1, Math.sqrt(ms / 450));
+  let g = '';
+  for (const [ms, t] of [[50, '50 мс'], [100, '100'], [200, '200'], [400, '400']]) {
+    const r = rad(ms);
+    g += `<path d="M${cx - r} ${cy} A${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="#d6cdb9" stroke-dasharray="3 4"/><text x="${cx + r - 4}" y="${cy - 3}" font-size="10" fill="#9a927e" text-anchor="end">${t}</text>`;
+  }
+  g += `<path d="M${cx - R} ${cy} A${R} ${R} 0 0 1 ${cx + R} ${cy}" fill="none" stroke="#c9bfa8"/><line x1="${cx - R}" y1="${cy}" x2="${cx + R}" y2="${cy}" stroke="#c9bfa8"/>`;
+  const n = cs.length || 1, span = Math.PI / n;
+  cs.forEach((c, i) => {
+    const a0 = Math.PI - i * span, list = all.filter((s) => s.cc === c.cc);
+    const am = a0 - span / 2;
+    g += `<line x1="${cx}" y1="${cy}" x2="${cx + R * Math.cos(a0)}" y2="${cy - R * Math.sin(a0)}" stroke="#e3dccb"/>`;
+    g += `<text x="${cx + (R + 14) * Math.cos(am)}" y="${cy - (R + 14) * Math.sin(am) + 4}" font-size="11" font-weight="700" fill="${Sk.country === c.cc ? 'var(--accent)' : '#6b6455'}" text-anchor="middle">${esc(c.cc)}</text>`;
+    list.forEach((s, j) => {
+      const a = a0 - span * (0.15 + 0.7 * ((j * 0.618) % 1));
+      const r = rad(s.p ? s.p.ms : null);
+      const cls = s.p ? H.pingCls(s.p.ms) : 'none';
+      const on = Sk.vpnState().conn && Sk.vpnState().conn.id === s.id;
+      g += `<circle class="dot" data-cc="${esc(s.cc)}" cx="${(cx + r * Math.cos(a)).toFixed(1)}" cy="${(cy - r * Math.sin(a)).toFixed(1)}" r="${on ? 7 : 4.5}" fill="${COL[cls]}" stroke="${on ? '#1f2a37' : '#fff'}" stroke-width="${on ? 2.5 : 1}" opacity="${!Sk.country || Sk.country === s.cc ? 1 : .3}"><title>${esc(s.country)} · ${esc(s.ip)} · ${esc(H.pingText(s.p))}</title></circle>`;
+    });
+  });
+  g += `<circle cx="${cx}" cy="${cy}" r="22" fill="var(--text)"/><text x="${cx}" y="${cy - 2}" font-size="11" fill="#fff" text-anchor="middle" font-weight="700">ВЫ</text>`;
+  $('#map').innerHTML = `<svg viewBox="-20 -24 ${W + 40} ${Hh + 30}" role="img" aria-label="Серверы по пингу">${g}</svg>` + (all.length ? '' : `<p class="sk-muted" style="text-align:center">${Sk.V && !Sk.V.loading ? 'Список пуст' : 'Загружаю серверы VPN Gate…'}</p>`);
+  $('#flags').innerHTML = (cs.length ? [`<button class="fl${Sk.country ? '' : ' on'}" data-cc=""><span class="cc cc-all">★</span><b>Все страны</b><div class="meta"><span>${all.length} серверов</span><span></span></div></button>`] : []).concat(cs.map((c) =>
+    `<div class="fl${Sk.country === c.cc ? ' on' : ''}" data-cc="${esc(c.cc)}" role="button" tabindex="0">${H.flag(c.cc)}<b>${esc(c.name)}</b><div class="meta"><span>${c.n} серв. · до ${H.mbit(c.speed)} Мбит/с</span>` +
+    `<span class="ping ${H.pingCls(c.best)}">${c.best != null ? c.best + ' мс' : Sk.pinging ? '…' : '—'}</span></div><button class="sk-btn small primary" data-best="${esc(c.cc)}">Подключить</button></div>`)).join('');
+  $('#v-ping').disabled = Sk.pinging; $('#v-ping').textContent = Sk.pinging ? 'Меряю…' : 'Пинг';
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-best]'); if (b) { e.stopPropagation(); Sk.setCountry(b.dataset.best); Sk.vpnBest(b.dataset.best); } }, true);
+Sk.on('vpn', drawMap); Sk.on('status', drawMap);
+Sk.on('pickstart', () => { $('#d-pick').open = true; });
+Sk.start();
+Sk.needVpn();
+</script>
+</body>
+</html>

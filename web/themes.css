@@ -1,0 +1,114 @@
+/* Темы оформления: <html data-theme="...">. Без атрибута и "mint" - базовая тема из app.css (светлая/тёмная по системе). */
+
+/* ---------------------------------------------------------------- Неон: тёмно-синяя, светящийся градиент */
+[data-theme="neon"] {
+  --bg: #070b1a; --card: rgba(18, 26, 52, .72); --text: #e8ecff; --muted: #8b93b8; --line: rgba(130, 150, 255, .16);
+  --accent: #22d3ee; --accent-ink: #04101c; --accent-soft: rgba(34, 211, 238, .14);
+  --bad: #ff6b8a; --bad-soft: rgba(255, 107, 138, .13); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, .12);
+  --off: #4b5378; --shadow: 0 10px 40px rgba(0, 0, 0, .35); --top-bg: rgba(7, 11, 26, .75);
+  --bg-img: radial-gradient(900px 500px at 85% -10%, rgba(139, 92, 246, .28), transparent 60%),
+            radial-gradient(700px 500px at -10% 30%, rgba(34, 211, 238, .16), transparent 60%);
+  --power-on: linear-gradient(135deg, #22d3ee, #8b5cf6); --power-glow: 0 0 0 8px rgba(139, 92, 246, .18), 0 0 46px rgba(34, 211, 238, .55);
+  --radius: 16px; --radius-sm: 10px; --blur: blur(16px);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --font-head: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+[data-theme="neon"] .state.on { background: linear-gradient(90deg, #22d3ee, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-theme="neon"] .btn.primary { box-shadow: 0 4px 22px rgba(34, 211, 238, .35); }
+
+/* ---------------------------------------------------------------- Аврора: северное сияние, стекло */
+[data-theme="aurora"] {
+  --bg: #071412; --card: rgba(255, 255, 255, .055); --text: #eafff6; --muted: #8fb3a8; --line: rgba(255, 255, 255, .1);
+  --accent: #5ef2b4; --accent-ink: #032016; --accent-soft: rgba(94, 242, 180, .14);
+  --bad: #ff8f8f; --bad-soft: rgba(255, 143, 143, .12); --warn: #ffd479; --warn-soft: rgba(255, 212, 121, .12);
+  --off: #4d6b62; --shadow: 0 20px 60px rgba(0, 0, 0, .3); --top-bg: rgba(7, 20, 18, .55);
+  --bg-img: radial-gradient(1100px 600px at 10% -20%, rgba(46, 230, 160, .32), transparent 60%),
+            radial-gradient(900px 600px at 100% 0%, rgba(140, 82, 255, .30), transparent 60%),
+            radial-gradient(800px 600px at 50% 120%, rgba(0, 150, 255, .22), transparent 60%);
+  --power-on: linear-gradient(160deg, #5ef2b4, #3aa8ff 60%, #9d6bff); --power-glow: 0 0 0 10px rgba(94, 242, 180, .12), 0 0 60px rgba(94, 242, 180, .45);
+  --radius: 22px; --radius-sm: 12px; --blur: blur(22px) saturate(140%);
+  --font-head: "Segoe UI Variable Display", "Segoe UI", sans-serif; --head-ls: -.2px;
+  color-scheme: dark;
+}
+[data-theme="aurora"] .card { border-color: rgba(255, 255, 255, .12); }
+[data-theme="aurora"] .state { font-size: 26px; font-weight: 600; }
+
+/* ---------------------------------------------------------------- Бумага: тёплая, газетная, с засечками */
+[data-theme="paper"] {
+  --bg: #f2ece1; --card: #fffcf5; --text: #221c15; --muted: #7a6e5f; --line: #e0d6c4;
+  --accent: #b5441b; --accent-ink: #fffaf0; --accent-soft: #f6e3d6;
+  --bad: #a3261b; --bad-soft: #f7dfd9; --warn: #8a5a00; --warn-soft: #f5e9cc;
+  --off: #b0a48f; --shadow: 0 1px 0 #e6dccb; --top-bg: #fffcf5;
+  --bg-img: none; --power-on: #221c15; --power-glow: 0 0 0 6px #e7dccb;
+  --radius: 4px; --radius-sm: 3px;
+  --font: Georgia, "Times New Roman", serif; --font-head: Georgia, "Times New Roman", serif; --head-ls: -.3px;
+  color-scheme: light;
+}
+[data-theme="paper"] .btn, [data-theme="paper"] .page-tab, [data-theme="paper"] .seg-b, [data-theme="paper"] .tab { font-family: "Segoe UI", system-ui, sans-serif; }
+[data-theme="paper"] h2 { font-size: 20px; font-weight: 400; font-style: italic; border-bottom: 1px solid var(--text); padding-bottom: 6px; }
+[data-theme="paper"] .state { font-size: 28px; font-weight: 400; }
+[data-theme="paper"] .state.on { color: var(--accent); }
+[data-theme="paper"] .power.on { color: #fffaf0; }
+[data-theme="paper"] .card { border-color: var(--line); border-top: 3px solid var(--text); }
+
+/* ---------------------------------------------------------------- Терминал: чёрный, зелёный люминофор, моноширинный */
+[data-theme="term"] {
+  --bg: #030703; --card: #061006; --text: #b8ffcb; --muted: #4f9a62; --line: #134d22;
+  --accent: #39ff7a; --accent-ink: #021a08; --accent-soft: rgba(57, 255, 122, .1);
+  --bad: #ff5f56; --bad-soft: rgba(255, 95, 86, .12); --warn: #ffd75f; --warn-soft: rgba(255, 215, 95, .1);
+  --off: #1f5e30; --shadow: none; --top-bg: #030703;
+  --bg-img: repeating-linear-gradient(0deg, rgba(57, 255, 122, .035) 0 1px, transparent 1px 3px);
+  --power-on: #39ff7a; --power-glow: 0 0 0 4px #030703, 0 0 0 6px #39ff7a, 0 0 30px rgba(57, 255, 122, .6);
+  --radius: 0; --radius-sm: 0;
+  --font: "Cascadia Mono", Consolas, monospace; --font-head: "Cascadia Mono", Consolas, monospace; --mono: "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+[data-theme="term"] body { font-size: 13px; text-shadow: 0 0 6px rgba(57, 255, 122, .25); }
+[data-theme="term"] h2 { text-transform: uppercase; font-size: 14px; letter-spacing: 2px; }
+[data-theme="term"] h2::before { content: "> "; color: var(--accent); }
+[data-theme="term"] .card { border-style: dashed; }
+[data-theme="term"] .state { text-transform: uppercase; letter-spacing: 1px; }
+[data-theme="term"] .state.on::after { content: "_"; animation: blink 1s steps(1) infinite; }
+[data-theme="term"] .power { border-radius: 0; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ---------------------------------------------------------------- Fluent: как Windows 11 (светлая/тёмная по системе) */
+[data-theme="fluent"] {
+  --bg: #f3f3f3; --card: #fbfbfb; --text: #1b1b1b; --muted: #5f5f5f; --line: #e5e5e5;
+  --accent: #005fb8; --accent-ink: #ffffff; --accent-soft: #e5f0fb;
+  --bad: #c42b1c; --bad-soft: #fde7e9; --warn: #9d5d00; --warn-soft: #fff4ce;
+  --off: #9e9e9e; --shadow: 0 2px 4px rgba(0, 0, 0, .04); --top-bg: rgba(243, 243, 243, .85);
+  --bg-img: linear-gradient(160deg, #eef3fa, #f3f3f3 40%);
+  --power-on: #005fb8; --power-glow: 0 0 0 6px #cfe2f7;
+  --radius: 8px; --radius-sm: 4px;
+  --font: "Segoe UI Variable Text", "Segoe UI", sans-serif; --font-head: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="fluent"] {
+    --bg: #202020; --card: #2b2b2b; --text: #ffffff; --muted: #c5c5c5; --line: #3a3a3a;
+    --accent: #60cdff; --accent-ink: #000000; --accent-soft: #1f3a4a;
+    --bad: #ff99a4; --bad-soft: #442726; --warn: #fce100; --warn-soft: #433519;
+    --off: #6b6b6b; --top-bg: rgba(32, 32, 32, .85); --bg-img: linear-gradient(160deg, #1c2430, #202020 40%);
+    --power-on: #60cdff; --power-glow: 0 0 0 6px #1f3a4a; color-scheme: dark;
+  }
+}
+[data-theme="fluent"] .state { font-weight: 600; font-size: 24px; }
+[data-theme="fluent"] .btn.primary { border-bottom: 1px solid rgba(0, 0, 0, .25); }
+
+/* ---------------------------------------------------------------- Закат: светлая, градиент персик-сирень, мягкие формы */
+[data-theme="sunset"] {
+  --bg: #fff3ee; --card: rgba(255, 255, 255, .82); --text: #2a1633; --muted: #876f8c; --line: #f3dfe4;
+  --accent: #ff4d7d; --accent-ink: #ffffff; --accent-soft: #ffe3ea;
+  --bad: #d92c3d; --bad-soft: #ffe1e3; --warn: #b26500; --warn-soft: #fff0d6;
+  --off: #c9b6c6; --shadow: 0 12px 40px rgba(180, 70, 120, .12); --top-bg: rgba(255, 255, 255, .7);
+  --bg-img: linear-gradient(135deg, #ffe7d6 0%, #ffd9e4 45%, #e8dcff 100%);
+  --power-on: linear-gradient(135deg, #ff9a5a, #ff4d7d 55%, #b05cff); --power-glow: 0 12px 34px rgba(255, 77, 125, .45), 0 0 0 8px rgba(255, 255, 255, .6);
+  --radius: 26px; --radius-sm: 999px; --blur: blur(12px);
+  --font-head: "Segoe UI Variable Display", "Segoe UI", sans-serif; --head-ls: -.3px;
+  color-scheme: light;
+}
+[data-theme="sunset"] .card { border-color: rgba(255, 255, 255, .9); }
+[data-theme="sunset"] .state { font-size: 26px; font-weight: 800; }
+[data-theme="sunset"] .country, [data-theme="sunset"] .grid, [data-theme="sunset"] textarea, [data-theme="sunset"] input[type=text], [data-theme="sunset"] pre { border-radius: 16px; }
+[data-theme="sunset"] .pages { border-radius: 999px; }

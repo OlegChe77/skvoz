@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skvoz — вариант 5: виджет</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="core.css">
+<style>
+  :root { --bg: #1f1f23; --card: #2b2b30; --text: #f2f2f4; --muted: #a3a3ad; --line: #3a3a41;
+    --accent: #4cc2ff; --accent-ink: #00263b; --accent-soft: #1d3a4a; --ok: #6ccb5f; --bad: #ff99a4; --bad-soft: #43262a;
+    --warn: #fce100; --warn-soft: #3d3712; --radius-sm: 6px; font-size: 13px; color-scheme: dark; }
+  html { height: 100%; }
+  body { height: 100%; font-size: 13px; background: radial-gradient(1000px 700px at 20% 110%, #2f5b8a, transparent 60%), radial-gradient(800px 600px at 100% 0, #5b3a7a, transparent 55%), #10131a; overflow: hidden; }
+  .fly { position: fixed; right: 12px; bottom: 12px; width: 360px; height: min(760px, calc(100vh - 24px)); display: flex; flex-direction: column;
+    background: rgba(32,32,36,.92); backdrop-filter: blur(30px) saturate(1.4); border: 1px solid rgba(255,255,255,.08); border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55); overflow: hidden; }
+  @media (max-width: 420px) { .fly { inset: 0; width: auto; height: auto; border-radius: 0; } }
+  .hd { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; }
+  .hd b { font-size: 14px; }
+  .qs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 14px; }
+  .q { display: grid; gap: 6px; text-align: left; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); cursor: pointer; min-height: 92px; }
+  .q svg { width: 20px; height: 20px; }
+  .q b { font-size: 13.5px; }
+  .q small { color: var(--muted); font-size: 11.5px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .q.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .q.on small { color: #00405f; }
+  .q.err { border-color: var(--bad); }
+  .q.busy { background: var(--warn-soft); border-color: var(--warn); }
+  .q:disabled { cursor: progress; }
+  .tabs { display: flex; margin: 6px 14px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; background: none; padding: 9px 0 8px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .scroll { flex: 1; overflow-y: auto; padding: 12px 14px; }
+  .scroll::-webkit-scrollbar { width: 6px; } .scroll::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+  .tab { display: none; } .tab.on { display: block; }
+  .scroll h4 { margin: 16px 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .scroll h4:first-child { margin-top: 0; }
+  .sk-sites { grid-template-columns: 1fr; gap: 4px; }
+  .sk-site { padding: 6px 8px; }
+  .sk-countries { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 6px; }
+  .sk-country { flex: none; padding: 6px 8px; }
+  .sk-country small { display: block; }
+  .sk-vpn-tools .sk-btn { flex: 1; padding: 6px 8px; font-size: 12px; }
+  .sk-seg-b { padding: 4px 9px; font-size: 12px; }
+  .sk-srv .sk-btn { padding: 3px 8px; }
+  .sk-tabs .sk-tab { padding: 3px 9px; font-size: 12px; }
+  .sk-setting { flex-direction: column; align-items: stretch; gap: 8px; }
+  .sk-setting .sk-btn { align-self: flex-start; }
+  .sk-pick-head .sk-btn.primary { width: 100%; }
+  .sk-alert { flex-direction: column; align-items: stretch; font-size: 12.5px; }
+  .ft { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.15); }
+  .ft .sk-links { flex: 1; flex-wrap: nowrap; gap: 6px; }
+  .ft .sk-donate, .ft .sk-contact { padding: 6px 10px; font-size: 12px; }
+  .ft .sk-donate { background: transparent; }
+  .icon-b { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex: none; }
+  .icon-b svg { width: 16px; height: 16px; }
+  .hint { position: fixed; left: 24px; top: 24px; max-width: 360px; color: #cbd5e1; font-size: 14px; }
+  .hint b { display: block; font-size: 20px; color: #fff; margin-bottom: 6px; }
+  @media (max-width: 860px) { .hint { display: none; } }
+</style>
+</head>
+<body>
+<div class="hint"><b>Компактное окно-виджет</b>Узкое окно у края экрана, как всплывающее меню в трее Windows 11: два больших переключателя сверху, остальное — во вкладках.</div>
+<div class="fly">
+  <div class="hd"><img src="../icon.svg" alt="" width="20" height="20"><b>Skvoz</b><span class="sk-muted" data-sk="version"></span></div>
+  <div data-sk="update" style="padding:0 14px"></div>
+  <div class="qs">
+    <button class="q" id="q-b" data-act="toggle"><span id="q-b-i"></span><b id="q-b-t">Обход</b><small id="q-b-s"></small></button>
+    <button class="q" id="q-v" data-act="vpnPower"><span id="q-v-i"></span><b id="q-v-t">VPN</b><small id="q-v-s"></small></button>
+  </div>
+  <div class="tabs" id="tabs"><button data-t="sites" class="on">Сайты</button><button data-t="vpn">VPN</button><button data-t="pick">Подбор</button><button data-t="more">Ещё</button></div>
+  <div class="scroll">
+    <div class="tab on" data-t="sites"><div data-sk="alerts"></div><div data-sk="check"></div><h4>Свои сайты для проверки</h4><div data-sk="testsites"></div></div>
+    <div class="tab" data-t="vpn"><div data-sk="vpnAlerts"></div><div data-sk="vpnMethod"></div><div data-sk="vpnTools"></div><div data-sk="vpnCountries"></div><div data-sk="vpnServers" data-layout="cards"></div><p data-sk="vpnNote"></p></div>
+    <div class="tab" data-t="pick"><div data-sk="pick" data-compact="1"></div><h4>Все стратегии</h4><div data-sk="strategies"></div></div>
+    <div class="tab" data-t="more"><h4>Списки сайтов</h4><div data-sk="lists" data-rows="6"></div><h4>Настройки</h4><div data-sk="settings"></div><h4>Свои стратегии</h4><div data-sk="own"></div><h4>Журнал</h4><div data-sk="log"></div><h4>О программе</h4><div data-sk="about"></div></div>
+  </div>
+  <div class="ft"><div data-sk="links"></div><button class="icon-b" data-act="quit" title="Выключить всё и выйти" aria-label="Выключить всё и выйти" id="quit"></button></div>
+</div>
+<script src="core.js"></script>
+<script>
+const { $, ICON } = Sk;
+$('#q-b-i').innerHTML = ICON.wave; $('#q-v-i').innerHTML = ICON.shield; $('#quit').innerHTML = ICON.exit;
+function tab(t) {
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
+}
+$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) tab(b.dataset.t); };
+Sk.on('status', () => {
+  const b = Sk.bypass(), v = Sk.vpnState();
+  const qb = $('#q-b');
+  qb.className = 'q' + (b.on ? ' on' : '') + (b.key === 'err' ? ' err' : '') + (b.key === 'picking' ? ' busy' : '');
+  qb.disabled = b.busy;
+  $('#q-b-t').textContent = b.on ? 'Обход включён' : b.key === 'err' ? 'Обход: сбой' : b.key === 'picking' ? 'Подбор…' : 'Обход выключен';
+  $('#q-b-s').textContent = Sk.S && Sk.S.strategy ? Sk.S.strategy.name : 'стратегия не выбрана';
+  const qv = $('#q-v');
+  qv.className = 'q' + (v.key === 'on' ? ' on' : '') + (v.key === 'connecting' ? ' busy' : '');
+  qv.disabled = v.key === 'connecting';
+  $('#q-v-t').textContent = v.text;
+  $('#q-v-s').textContent = v.conn ? v.conn.country + ' · ' + v.conn.ip : 'нажмите — самый быстрый';
+});
+Sk.on('pickstart', () => tab('pick'));
+Sk.start();
+if (Sk.qs.get('page') === 'vpn') tab('vpn');
+</script>
+</body>
+</html>
