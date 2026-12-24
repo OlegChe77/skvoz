@@ -6,6 +6,7 @@ from the API answer: only a file of our own repository's release can be download
 digest for the asset, the download is checked against it.
 """
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -46,6 +48,36 @@ def _log(*a):
         print(time.strftime('%H:%M:%S'), '[update]', *a, flush=True)
     except Exception:
         pass
+
+
+def _ru(e):
+    """The error text for the window (Russian); the original goes to the log."""
+    if isinstance(e, urllib.error.HTTPError):
+        if e.code in (403, 429):
+            return 'GitHub временно ограничил число запросов, попробуйте через час'
+        if e.code == 404:
+            return 'на GitHub нет файла этой версии (ошибка 404), попробуйте позже'
+        return f'GitHub ответил ошибкой {e.code}, попробуйте позже'
+    if isinstance(e, zipfile.BadZipFile):
+        return 'скачанный архив повреждён, попробуйте ещё раз'
+    if isinstance(e, UserError):
+        return str(e)
+    if isinstance(e, OSError) and getattr(e, 'filename', None):   # our own files, not the network
+        name = os.path.basename(str(e.filename))
+        if isinstance(e, PermissionError):
+            return f'файл {name} занят или защищён от записи'
+        return f'не удалось записать файл {name}' + (': на диске нет места' if e.errno == 28 else '')
+    if isinstance(e, OSError) and e.errno == 28:
+        return 'на диске нет места'
+    if isinstance(e, (OSError, http.client.HTTPException)):
+        return 'нет связи с GitHub, проверьте интернет или включите VPN'
+    if isinstance(e, ValueError):
+        return 'GitHub прислал непонятный ответ, попробуйте позже'
+    return f'непредвиденная ошибка ({type(e).__name__}), подробности в cache\\skvoz.log'
+
+
+class UserError(ValueError):
+    """An error with a ready text for the window."""
 
 
 def _ver(s):
@@ -100,7 +132,7 @@ def check():
             rel = json.loads(r.read(1_000_000).decode('utf-8'))
         tag = str(rel.get('tag_name', ''))
         if not _ver(tag):
-            raise ValueError('unclear version number: ' + tag[:40])
+            raise UserError('непонятный номер версии на GitHub: ' + tag[:40])
         digest = ''
         for a in rel.get('assets') or []:
             if a.get('name') == ASSET:
@@ -109,7 +141,7 @@ def check():
         _state.update(latest=tag.lstrip('v'), tag=tag, error=None, news=_news(rel.get('body')), digest=digest)
         _log('current', current(), 'latest', tag)
     except Exception as e:   # no network, GitHub rate limit, ... - not a problem, we check again later
-        _state['error'] = str(e)[:200]
+        _state['error'] = _ru(e)
         _log('could not check:', e)
     finally:
         _state['checking'] = False
@@ -144,10 +176,10 @@ def _download(tag, digest=''):
                 break
             total += len(chunk)
             if total > MAX_ZIP:
-                raise ValueError('the archive is too big')
+                raise UserError('архив обновления слишком большой')
             buf.write(chunk)
     if digest and hashlib.sha256(buf.getvalue()).hexdigest() != digest:
-        raise ValueError('the archive does not match its SHA-256')
+        raise UserError('архив не совпал с контрольной суммой, не ставлю')
     return buf
 
 
@@ -155,7 +187,7 @@ def _plan(zf):
     """[(name in the archive, relative path in the program folder)] without skipped and dangerous paths."""
     names = [i for i in zf.infolist() if not i.is_dir()]
     if sum(i.file_size for i in names) > MAX_UNPACKED:
-        raise ValueError('the archive unpacks to too much data')
+        raise UserError('архив обновления слишком большой после распаковки')
     firsts = {i.filename.replace('\\', '/').split('/', 1)[0] for i in names}
     # everything in the release archive lies in one folder (Skvoz/): strip it
     strip = len(firsts) == 1 and all('/' in i.filename for i in names)
@@ -166,14 +198,14 @@ def _plan(zf):
             rel = rel.split('/', 1)[1]
         parts = [p for p in rel.split('/') if p]
         if not parts or rel.startswith('/') or any(p in ('..', '.') or ':' in p for p in parts):
-            raise ValueError('dangerous path in the archive: ' + i.filename[:80])
+            raise UserError('в архиве опасный путь: ' + i.filename[:80])
         if parts[0] in KEEP or rel.endswith('.pyc'):
             continue
         out.append((i, os.path.join(*parts)))
     have = {rel.replace('\\', '/') for _, rel in out}
     for need in NEED:
         if need not in have:
-            raise ValueError('the archive has no ' + need)
+            raise UserError('в архиве нет файла ' + need)
     return out
 
 
@@ -225,7 +257,7 @@ def apply():
     """Checks the release again and installs it. Returns (version, None) or (None, error text)."""
     with _lock:
         if _state['applying']:
-            return None, 'an update is already running'
+            return None, 'Обновление уже идёт'
         _state['applying'] = True
     try:
         for _ in range(60):   # a background check is running: check() would return at once without an answer
@@ -236,12 +268,12 @@ def apply():
         check()
         st = status()
         if not st['available']:
-            return None, _state['error'] or 'there is no newer version'
+            return None, 'Не удалось проверить обновление: ' + _state['error'] if _state['error'] else 'Новой версии нет'
         install(_state['tag'], _state.get('digest') or '')
         return st['latest'], None
     except Exception as e:
         _log('install error:', e)
-        return None, 'could not update: ' + str(e)[:200]
+        return None, 'Не удалось обновить: ' + _ru(e)
     finally:
         _state['applying'] = False
 

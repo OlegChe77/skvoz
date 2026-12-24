@@ -9,6 +9,8 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import idn
+
 # Сайты для подбора стратегии. min - сколько байт нужно получить (обрыв раньше = замедление/блок DPI).
 TARGETS = [
     {'id': 'youtube', 'name': 'YouTube', 'url': 'https://www.youtube.com/', 'min': 65536},
@@ -34,6 +36,7 @@ TOTAL_TIMEOUT = 14
 
 TEXT = {
     'ok': 'открывается',
+    'refused': 'сайт отвечает, но отказывает в доступе',
     'dns': 'имя не нашлось (DNS)',
     'tcp': 'нет соединения с сервером (блок по IP?)',
     'reset': 'соединение сброшено (DPI)',
@@ -43,15 +46,27 @@ TEXT = {
     'timeout': 'сервер не ответил',
     'error': 'ошибка',
 }
+# Через VPN провайдер ни при чём: причины другие
+TEXT_VPN = {
+    'tcp': 'нет соединения через VPN',
+    'reset': 'соединение через VPN оборвалось',
+    'tls-timeout': 'сайт не ответил через VPN',
+    'cert': 'чужой сертификат (соединение подменяют)',
+    'stall': 'загрузка через VPN оборвалась',
+    'timeout': 'сайт не ответил через VPN',
+}
+# Сайт ответил отказом. Связь с ним есть, то есть обход сработал; почему отказ - по коду не узнать:
+# 403 бывает и у защиты от ботов, и у ограничения по стране.
+REFUSED = (403, 451)
 
 
 def targets_for(domains):
     """Свои сайты пользователя -> цели проверки."""
     out = []
     for d in domains or []:
-        d = d.strip().lower()
+        d = idn.to_ascii(d)
         if d:
-            out.append({'id': 'u:' + d, 'name': d, 'url': f'https://{d}/', 'min': 16384, 'own': True})
+            out.append({'id': 'u:' + d, 'name': idn.to_unicode(d), 'url': f'https://{d}/', 'min': 16384, 'own': True})
     return out
 
 
@@ -61,9 +76,14 @@ def host_of(t):
 
 # ---------------------------------------------------------------- DNS
 
+# Без системного прокси: при включённом VPN он ведёт в туннель, а подбору нужны адреса, видимые напрямую
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                      urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+
+
 def _doh_json(url):
     req = urllib.request.Request(url, headers={'Accept': 'application/dns-json', 'User-Agent': 'skvoz'})
-    with urllib.request.urlopen(req, timeout=6, context=ssl.create_default_context()) as r:
+    with _direct.open(req, timeout=6) as r:
         data = json.loads(r.read(200_000).decode('utf-8'))
     return [a['data'] for a in data.get('Answer') or [] if a.get('type') == 1]
 
@@ -103,29 +123,32 @@ def resolve_all(hosts):
 
 # ---------------------------------------------------------------- проверка
 
-def check(t, ip=None):
-    """Одна проверка сайта. -> {'ok', 'code', 'text', 'ms', 'bytes', 'status'}"""
+def check(t, ip=None, connect=None, vpn=False):
+    """Одна проверка сайта. connect(host) -> готовое соединение (через VPN), без него - напрямую по адресу ip.
+    vpn - трафик идёт через VPN: больше ждём и иначе объясняем ошибки.
+    -> {'ok', 'refused', 'code', 'text', 'ms', 'bytes', 'status'}; отказ сайта (403, 451) - тоже ok: связь есть."""
     u = urllib.parse.urlsplit(t['url'])
     host, path = u.hostname, (u.path or '/') + ('?' + u.query if u.query else '')
     need = int(t.get('min') or 1)
     t0 = time.monotonic()
-    res = {'ok': False, 'code': 'error', 'ms': 0, 'bytes': 0, 'status': None}
+    res = {'ok': False, 'refused': False, 'code': 'error', 'ms': 0, 'bytes': 0, 'status': None}
+    read_timeout, total_timeout = (10, 22) if vpn else (READ_TIMEOUT, TOTAL_TIMEOUT)
 
     def done(code, ok=False):
-        res.update(code=code, ok=ok, text=TEXT.get(code, code), ms=int((time.monotonic() - t0) * 1000))
+        res.update(code=code, ok=ok, text=(vpn and TEXT_VPN.get(code)) or TEXT.get(code, code), ms=int((time.monotonic() - t0) * 1000))
         return res
 
-    if not ip:
+    if not ip and not connect:
         ips = system_dns(host)
         if not ips:
             return done('dns')
         ip = ips[0]
     try:
-        sock = socket.create_connection((ip, 443), timeout=CONNECT_TIMEOUT)
+        sock = connect(host) if connect else socket.create_connection((ip, 443), timeout=CONNECT_TIMEOUT)
     except OSError:
         return done('tcp')
     try:
-        sock.settimeout(READ_TIMEOUT)
+        sock.settimeout(read_timeout)
         ctx = ssl.create_default_context()
         try:
             ss = ctx.wrap_socket(sock, server_hostname=host)
@@ -143,7 +166,7 @@ def check(t, ip=None):
                         'Connection: close\r\n\r\n').encode())
             got, head, eof = 0, b'', False
             while got < need:
-                if time.monotonic() - t0 > TOTAL_TIMEOUT:
+                if time.monotonic() - t0 > total_timeout:
                     break
                 try:
                     chunk = ss.recv(65536)
@@ -164,6 +187,9 @@ def check(t, ip=None):
                     res['status'] = int(line.split()[1])
                 except (IndexError, ValueError):
                     pass
+            if res['status'] in REFUSED and (eof or got >= need):
+                res['refused'] = True
+                return done('refused', True)
             if res['status'] and (eof or got >= need):
                 return done('ok', True)
             if got == 0:
@@ -187,14 +213,14 @@ def tls_ok(ip, host):
         return False
 
 
-def check_all(targets, dns=None, workers=12):
+def check_all(targets, dns=None, workers=12, connect=None, vpn=False):
     """Проверяет сайты параллельно. dns - результат resolve_all (адреса из DoH, чтобы не мешала подмена DNS).
     -> {id: результат}"""
     dns = dns or {}
 
     def one(t):
         info = dns.get(host_of(t)) or {}
-        r = check(t, info.get('ip'))
+        r = check(t, info.get('ip'), connect, vpn)
         if r['ok'] and info.get('differs') and 'checked' not in info:
             info['checked'] = True
             info['poisoned'] = not tls_ok(info['sys'][0], host_of(t))

@@ -6,6 +6,7 @@
 """
 import base64
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -23,6 +24,7 @@ import ctypes
 from pathlib import Path
 
 import engine
+import idn
 
 ROOT = Path(__file__).resolve().parent
 XDIR = ROOT / 'xray'
@@ -301,9 +303,9 @@ def direct_domains():
     out = ['domain:ru', 'domain:su', 'domain:xn--p1ai']
     for f in (ROOT / 'lists' / 'exclude.txt', ROOT / 'data' / 'exclude.txt'):
         try:
-            for line in f.read_text(encoding='utf-8-sig').splitlines():
-                d = line.strip().lower()
-                if d and not d.startswith('#') and re.fullmatch(r'[a-z0-9.\-]+', d):
+            for line in f.read_text(encoding='utf-8-sig', errors='replace').splitlines():
+                d = idn.to_ascii(line)   # «пример.com» кириллицей - в punycode, как в SNI
+                if d and '_' not in d:
                     out.append('domain:' + d)
         except OSError:
             pass
@@ -399,23 +401,63 @@ TRACE_HOST = 'www.cloudflare.com'
 _ctx = ssl.create_default_context()
 
 
+class SocksError(OSError):
+    pass
+
+
+def _recv(s, n):
+    data = b''
+    while len(data) < n:
+        chunk = s.recv(n - len(data))
+        if not chunk:
+            raise SocksError('сервер не соединил')
+        data += chunk
+    return data
+
+
+def socks_connect(port, host, dport=443, timeout=10.0):
+    """Соединение с host:dport через SOCKS5 127.0.0.1:port (имя узнаёт сервер). -> сокет, при неудаче OSError."""
+    s = socket.create_connection(('127.0.0.1', port), timeout=timeout)
+    try:
+        s.settimeout(timeout)
+        s.sendall(b'\x05\x01\x00')
+        if _recv(s, 2) != b'\x05\x00':
+            raise SocksError('socks')
+        h = host.encode('ascii')
+        s.sendall(b'\x05\x01\x00\x03' + bytes([len(h)]) + h + dport.to_bytes(2, 'big'))
+        rep = _recv(s, 4)
+        if rep[1] != 0:
+            raise SocksError('сервер не соединил')
+        _recv(s, {1: 4, 4: 16}.get(rep[3]) or _recv(s, 1)[0])   # адрес и порт из ответа не нужны
+        _recv(s, 2)
+        return s
+    except BaseException:
+        s.close()
+        raise
+
+
+def responds(http_port, timeout=8.0):
+    """Проходит ли через HTTP-прокси хоть какой-то ответ (второе мнение к socks_trace, другой сайт)."""
+    px = f'http://127.0.0.1:{http_port}'
+    op = urllib.request.build_opener(urllib.request.ProxyHandler({'http': px, 'https': px}),
+                                     urllib.request.HTTPSHandler(context=_ctx))
+    try:
+        with op.open('https://www.gstatic.com/generate_204', timeout=timeout):
+            return True
+    except urllib.error.HTTPError:
+        return True
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+
+
 def socks_trace(port, timeout=10.0):
     """Запрос https://www.cloudflare.com/cdn-cgi/trace через SOCKS5 127.0.0.1:port.
     -> {'ok', 'ms', 'ip', 'cc', 'err'}: время - от начала до ответа (как «реальная задержка» в v2rayN)."""
     t0 = time.perf_counter()
     try:
-        with socket.create_connection(('127.0.0.1', port), timeout=timeout) as s:
-            s.settimeout(timeout)
-            s.sendall(b'\x05\x01\x00')
-            if s.recv(2) != b'\x05\x00':
-                return {'ok': False, 'err': 'socks'}
-            h = TRACE_HOST.encode()
-            s.sendall(b'\x05\x01\x00\x03' + bytes([len(h)]) + h + (443).to_bytes(2, 'big'))
-            rep = s.recv(10)
-            if len(rep) < 2 or rep[1] != 0:
-                return {'ok': False, 'err': 'сервер не соединил'}
+        with socks_connect(port, TRACE_HOST, 443, timeout) as s:
             with _ctx.wrap_socket(s, server_hostname=TRACE_HOST) as t:
-                t.sendall(b'GET /cdn-cgi/trace HTTP/1.1\r\nHost: ' + h + b'\r\nConnection: close\r\nUser-Agent: curl/8\r\n\r\n')
+                t.sendall(b'GET /cdn-cgi/trace HTTP/1.1\r\nHost: ' + TRACE_HOST.encode() + b'\r\nConnection: close\r\nUser-Agent: curl/8\r\n\r\n')
                 data = b''
                 while b'\r\n\r\n' not in data or b'loc=' not in data:
                     chunk = t.recv(4096)
@@ -424,8 +466,8 @@ def socks_trace(port, timeout=10.0):
                     data += chunk
                     if len(data) > 20000:
                         break
-    except (OSError, ssl.SSLError) as e:
-        return {'ok': False, 'err': type(e).__name__}
+    except OSError as e:
+        return {'ok': False, 'err': str(e) if isinstance(e, SocksError) else type(e).__name__}
     ms = max(int((time.perf_counter() - t0) * 1000), 1)
     text = data.decode('latin-1')
     if not text.startswith('HTTP/1.1 200'):
@@ -500,31 +542,108 @@ def _reg_write(vals):
     w.InternetSetOptionW(None, 37, None, 0)   # INTERNET_OPTION_REFRESH
 
 
+# Выключили компьютер или убили программу при включённом VPN: прокси Windows остался бы на мёртвом порту до
+# следующего запуска Skvoz. Поэтому на время VPN в RunOnce лежит команда, которая при входе в Windows сама вернёт
+# прежние настройки из .reg-файла, а если он пропал - просто выключит прокси.
+RUNONCE = r'Software\Microsoft\Windows\CurrentVersion\RunOnce'
+RUN_NAME = 'SkvozProxyRestore'
+
+
+def _reg_file():
+    return BACKUP.with_name('proxy-restore.reg')
+
+
+def _reg_text(vals):
+    """Настройки прокси в виде .reg-файла; None - удалить значение."""
+    out = ['Windows Registry Editor Version 5.00', '', f'[HKEY_CURRENT_USER\\{IS}]']
+    for name, v in vals.items():
+        if v is None:
+            out.append(f'"{name}"=-')
+        elif v[1] == winreg.REG_DWORD:
+            out.append(f'"{name}"=dword:{int(v[0]) & 0xffffffff:08x}')
+        else:   # строки - байтами: не нужно экранировать кавычки, переводы строк и %переменные%
+            raw = (str(v[0]) + '\0').encode('utf-16-le')
+            out.append(f'"{name}"=hex({v[1]:x}):' + ','.join(f'{b:02x}' for b in raw))
+    return '\r\n'.join(out) + '\r\n'
+
+
+def _runonce_cmd():
+    off = f'reg add "HKCU\\{IS}" /v ProxyEnable /t REG_DWORD /d 0 /f'
+    cmd = f'cmd /d /c reg import "{_reg_file()}"||{off}'
+    return cmd if len(cmd) <= 260 else off   # длиннее 260 знаков Windows в RunOnce не выполняет
+
+
+def _runonce(cmd):
+    """Записывает команду в RunOnce, None - удаляет."""
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUNONCE, 0, winreg.KEY_SET_VALUE) as k:
+            if cmd:
+                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, cmd)
+            else:
+                winreg.DeleteValue(k, RUN_NAME)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        log('RunOnce failed', e)
+
+
+def _runonce_set():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUNONCE) as k:
+            return bool(winreg.QueryValueEx(k, RUN_NAME)[0])
+    except OSError:
+        return False
+
+
+def _backup():
+    """Прежние настройки прокси ('ours' - адрес, который поставили мы) или None."""
+    try:
+        old = json.loads(BACKUP.read_text(encoding='utf-8'))
+        return old if isinstance(old, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _still_ours(old):
+    """Стоит ли до сих пор наш прокси. Нет - его уже вернул RunOnce или сменил пользователь: не трогаем."""
+    cur = str((_reg_read()['ProxyServer'] or [''])[0])
+    return cur == old['ours'] if old.get('ours') else cur.startswith('127.0.0.1:')   # копия от версии 1.1
+
+
 def proxy_on(http_port):
-    if not BACKUP.exists():
-        VDIR.mkdir(parents=True, exist_ok=True)
-        BACKUP.write_text(json.dumps(_reg_read()), encoding='utf-8')
-    _reg_write({'ProxyEnable': (1, winreg.REG_DWORD), 'ProxyServer': (f'127.0.0.1:{http_port}', winreg.REG_SZ),
+    ours = f'127.0.0.1:{http_port}'
+    old = _backup()
+    if old is None or not _still_ours(old):
+        old = _reg_read()
+    old['ours'] = ours
+    BACKUP.parent.mkdir(parents=True, exist_ok=True)
+    BACKUP.write_text(json.dumps(old), encoding='utf-8')
+    _reg_file().write_bytes(b'\xff\xfe' + _reg_text({k: v for k, v in old.items() if k != 'ours'}).encode('utf-16-le'))
+    _runonce(_runonce_cmd())
+    _reg_write({'ProxyEnable': (1, winreg.REG_DWORD), 'ProxyServer': (ours, winreg.REG_SZ),
                 'ProxyOverride': (BYPASS, winreg.REG_SZ), 'AutoConfigURL': None})
 
 
 def proxy_off():
-    """Возвращает прежние настройки прокси (если мы их меняли)."""
+    """Возвращает прежние настройки прокси (если мы их меняли). -> True, если наш прокси был включён."""
+    old = _backup()
     try:
-        old = json.loads(BACKUP.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return
-    try:
-        _reg_write({k: tuple(v) if v else None for k, v in old.items()})
-        BACKUP.unlink()
-        log('system proxy restored')
+        if old is not None:
+            was = _still_ours(old)
+            if was:
+                _reg_write({k: tuple(v) if v else None for k, v in old.items() if k != 'ours'})
+                log('system proxy restored')
+        elif _runonce_set():   # папку cache очистили при включённом VPN: прежние настройки неизвестны
+            was = _still_ours({})
+            if was:
+                _reg_write({'ProxyEnable': (0, winreg.REG_DWORD)})
+                log('system proxy turned off (no backup)')
+        else:
+            return False
+        for f in (BACKUP, _reg_file()):
+            f.unlink(missing_ok=True)
+        _runonce(None)
+        return was
     except OSError as e:
         log('proxy restore failed', e)
-
-
-def proxy_is_ours():
-    try:
-        cur = _reg_read()
-        return bool(cur['ProxyEnable'] and cur['ProxyEnable'][0]) and BACKUP.exists()
-    except OSError:
         return False

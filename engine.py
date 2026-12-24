@@ -16,6 +16,8 @@ import time
 import urllib.request
 import zipfile
 
+import idn
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ZDIR = os.path.join(ROOT, 'zapret')
 DATA = os.path.join(ROOT, 'data')
@@ -58,6 +60,8 @@ def ensure_lists():
         p = abs_list(rel)
         if not os.path.exists(p):
             open(p, 'w', encoding='utf-8').close()
+        elif rel != LIST_AUTO and idn.fix_file(p):   # кириллица -> punycode: winws сравнивает имя с SNI
+            log('list converted to punycode:', os.path.basename(p))
 
 
 def has_domains(rel):

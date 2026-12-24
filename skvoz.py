@@ -23,15 +23,53 @@ DATA = ROOT / 'data'
 WEB = ROOT / 'web'
 CACHE.mkdir(exist_ok=True)
 DATA.mkdir(exist_ok=True)
+
+
+class LogFile:
+    """Журнал с ограничением размера: дорос до limit байт - остаётся последняя часть (keep)."""
+    encoding = 'utf-8'
+
+    def __init__(self, path, limit=1_000_000, keep=300_000):
+        self.limit, self.keep = limit, keep
+        self.f = open(path, 'a+b', buffering=0)
+        self.size = self.f.seek(0, os.SEEK_END)
+        self.lock = threading.Lock()
+
+    def write(self, s):
+        data = s.replace('\n', '\r\n').encode('utf-8', 'replace')
+        try:
+            with self.lock:
+                if self.size + len(data) > self.limit:
+                    self.f.seek(max(self.size - self.keep, 0))
+                    tail = self.f.read()
+                    tail = tail[tail.find(b'\n') + 1:]   # с начала строки
+                    self.f.truncate(0)
+                    self.f.write(tail)
+                    self.size = len(tail)
+                self.f.write(data)
+                self.size += len(data)
+        except OSError:   # диск полон: из-за журнала программа падать не должна
+            pass
+        return len(s)
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+
 if sys.stdout is None:   # pythonw: без консоли - пишем журнал в файл
-    sys.stdout = sys.stderr = open(CACHE / 'skvoz.log', 'a', encoding='utf-8', buffering=1)
+    sys.stdout = sys.stderr = LogFile(CACHE / 'skvoz.log')
 
 import engine      # noqa: E402
+import idn         # noqa: E402
 import probe       # noqa: E402
 import strategies  # noqa: E402
 import updater     # noqa: E402
 import vpn         # noqa: E402
 import winsys      # noqa: E402
+import xray        # noqa: E402
 
 PORT = 47821
 for _a in sys.argv:   # --port=N - только для отладки второго экземпляра
@@ -51,7 +89,10 @@ def load_settings():
         s = json.loads((DATA / 'settings.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         s = {}
-    return {**DEFAULTS, **{k: v for k, v in s.items() if k in DEFAULTS or k == 'last_pick'}}
+    s = {**DEFAULTS, **{k: v for k, v in s.items() if k in DEFAULTS or k == 'last_pick'}}
+    sites = s['test_sites'] if isinstance(s['test_sites'], list) else []
+    s['test_sites'] = [d for d in map(idn.to_ascii, sites) if d]   # до 1.2 хранились и кириллицей
+    return s
 
 
 SETTINGS = load_settings()
@@ -128,6 +169,8 @@ class Picker:
         with LOCK:
             if self.st.get('running') or STATE['busy']:
                 return 'Уже идёт проверка'
+            if vpn.tunnel():
+                return 'Подбор проверяет сайты напрямую, а сейчас весь трафик идёт через VPN Gate. Отключите VPN и повторите.'
             st = engine.installed()
             if st['missing']:
                 return (f'Сначала нажмите «{st["button"]}» в блоке «Движок».' if not st['broken'] else
@@ -155,7 +198,7 @@ class Picker:
         was_on = SETTINGS['enabled']
         try:
             targets = self._targets()
-            st['targets'] = [{'id': t['id'], 'name': t['name'], 'host': probe.host_of(t)} for t in targets]
+            st['targets'] = public_targets(targets)
             hosts = [probe.host_of(t) for t in targets]
             extra = sorted({h for h in hosts if h} - {probe.host_of(probe.CONTROL)})
             dns = probe.resolve_all(hosts)
@@ -166,7 +209,7 @@ class Picker:
             time.sleep(0.5)
             base = probe.check_all(targets, dns)
             st['baseline'] = {'cells': base, 'ok': self._score(base)[0]}
-            st['dns'] = {h: {'poisoned': d['poisoned'], 'doh': d['doh'] is not None} for h, d in dns.items()}
+            st['dns'] = public_dns(dns)
             st['done'] = 1
             no_ts = winsys.tcp_timestamps() is False
             for s in items:
@@ -229,14 +272,30 @@ class Picker:
 PICKER = Picker()
 
 
+def public_targets(targets):
+    return [{'id': t['id'], 'name': t['name'], 'host': idn.to_unicode(probe.host_of(t))} for t in targets]
+
+
+def public_dns(dns):
+    return {idn.to_unicode(h): {'poisoned': d['poisoned'], 'doh': d['doh'] is not None} for h, d in dns.items()}
+
+
 def check_now():
-    """Проверка сайтов с текущим состоянием (обход включён или нет)."""
+    """Проверка сайтов так, как они открываются сейчас: через VPN, если он включён, иначе напрямую
+    (с обходом или без). Через Xray - по его SOCKS-порту: имя узнаёт сервер, а .ru идут мимо, как в браузере."""
     targets = probe.TARGETS + probe.targets_for(SETTINGS.get('test_sites')) + [probe.CONTROL]
-    dns = probe.resolve_all([probe.host_of(t) for t in targets])
-    cells = probe.check_all(targets, dns)
-    return {'targets': [{'id': t['id'], 'name': t['name'], 'host': probe.host_of(t)} for t in targets],
-            'cells': cells, 'enabled': SETTINGS['enabled'] and engine.running(),
-            'dns': {h: {'poisoned': d['poisoned'], 'doh': d['doh'] is not None} for h, d in dns.items()}}
+    via = vpn.route()
+    if via:
+        dns = {}
+        connect = (lambda host: xray.socks_connect(via['socks'], host)) if via['method'] == 'xray' else None
+        cells = probe.check_all(targets, connect=connect, vpn=True)
+        if (vpn.route() or {}).get('gen') != via['gen']:
+            return {'error': 'Во время проверки VPN отключился или сменил сервер. Проверьте ещё раз.'}
+    else:
+        dns = probe.resolve_all([probe.host_of(t) for t in targets])
+        cells = probe.check_all(targets, dns)
+    return {'targets': public_targets(targets), 'cells': cells, 'enabled': SETTINGS['enabled'] and engine.running(),
+            'vpn': {'country': via['country']} if via else None, 'dns': public_dns(dns)}
 
 
 # ---------------------------------------------------------------- списки сайтов
@@ -247,12 +306,14 @@ LISTS = {'my': engine.LIST_MY, 'exclude': engine.LIST_MY_EXCLUDE, 'auto': engine
 
 def read_list(key):
     try:
-        return Path(engine.abs_list(LISTS[key])).read_text(encoding='utf-8-sig')
+        text = Path(engine.abs_list(LISTS[key])).read_text(encoding='utf-8-sig', errors='replace')
+        return idn.to_unicode(text)   # в файле punycode, в окне - кириллица
     except OSError:
         return ''
 
 
 def clean_domains(text):
+    """Текст из окна -> список доменов без адресов и повторов; кириллица - в punycode."""
     out = []
     for line in str(text or '').replace(',', '\n').split():
         d = line.strip().lower()
@@ -262,7 +323,8 @@ def clean_domains(text):
         d = d.split('/')[0].split(':')[0].strip('.')
         if d.startswith('www.'):
             d = d[4:]
-        if d and all(c.isalnum() or c in '.-_' for c in d) and '.' in d and d not in out:
+        d = idn.to_ascii(d)
+        if '.' in d and d not in out:
             out.append(d)
     return out[:5000]
 
@@ -292,7 +354,8 @@ def status():
         'zapret': z, 'conflicts': engine.conflicts() if not engine.running() else [],
         # Защитник Windows - только когда файлы zapret пропали: тогда окно предлагает добавить папку в исключения
         'defender': winsys.defender_cached(engine.ZDIR) if z['broken'] else None,
-        'settings': {k: SETTINGS.get(k) for k in ('all_sites', 'quic', 'autostart', 'nouac', 'test_sites', 'theme')},
+        'settings': {**{k: SETTINGS.get(k) for k in ('all_sites', 'quic', 'autostart', 'nouac', 'theme')},
+                     'test_sites': [idn.to_unicode(d) for d in SETTINGS['test_sites']]},
         'last_pick': SETTINGS.get('last_pick'),
         'picking': PICKER.st.get('running', False),
         'doh': winsys.doh_status(),
@@ -548,6 +611,8 @@ class Handler(BaseHTTPRequestHandler):
             ids = [str(x) for x in b['ids']][:500] if isinstance(b.get('ids'), list) else None
             return {'error': vpn.test(str(b.get('cc') or '')[:2].upper(), ids)}
         if path == '/api/vpn/connect':
+            if PICKER.st.get('running') and (vpn.find(str(b.get('id') or '')) or {}).get('kind') == 'gate':
+                return {'error': PICKING}   # VPN Gate забрал бы трафик подбора себе
             return {'error': vpn.connect(str(b.get('id') or ''), 'openvpn' if b.get('method') == 'openvpn' else 'l2tp')}
         if path == '/api/vpn/best':
             return {'error': vpn.connect_best(str(b.get('cc') or '')[:2].upper())}
@@ -623,6 +688,10 @@ def quit_program(keep=False):
 
 def restart_program():
     time.sleep(1.0)
+    try:
+        vpn.save_resume()   # новая версия подключит VPN снова
+    except Exception as e:   # noqa: BLE001 - обновлению это не помеха
+        log('vpn resume not saved:', repr(e))
     engine.stop()
     if updater.spawn_relaunch():
         os._exit(0)
@@ -653,7 +722,7 @@ def main():
     if winsys.is_admin() and (SETTINGS.get('autostart') or SETTINGS.get('nouac')) and winsys.task_root() \
             and not winsys.task_is_ours():
         log('scheduler task points to another copy, re-created:', winsys.task_set(bool(SETTINGS.get('autostart'))))
-    vpn.recover()   # ядро Xray и системный прокси от прошлого запуска (если программа упала)
+    vpn_was_on = vpn.recover()   # ядро Xray и системный прокси от прошлого запуска (если программа упала)
     global PORT
     server = None
     # Порт может быть занят другой программой: тогда берём соседний, затем любой свободный.
@@ -677,13 +746,14 @@ def main():
     if SETTINGS['enabled']:
         apply_state()
     updater.start_background()
-    updater.restart_flag_fresh()
+    vpn.resume(updater.restart_flag_fresh(), vpn_was_on)
+    vpn.watch_start()
     # Окно закрыто и обход выключен -> выходим. Обход включён -> работаем в фоне (окно откроет ярлык).
     while True:
         time.sleep(5)
         idle = time.time() - STATE['last_seen']
         if (not SETTINGS['enabled'] and not PICKER.st.get('running') and not STATE['busy'] and idle > 90
-                and vpn.STATE['phase'] == 'off'):
+                and vpn.STATE['phase'] == 'off' and not vpn.STATE['unseen']):   # сторож отключил VPN - расскажем окну
             break
         if SETTINGS['enabled'] and not PICKER.st.get('running') and engine.died():
             err = engine.died()

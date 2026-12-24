@@ -66,6 +66,7 @@ p.sk-muted { margin: 0 0 8px; }
 .sk-cell { display: inline-block; width: 18px; height: 18px; border-radius: 50%; line-height: 18px; font-size: 11px; font-weight: 700; text-align: center; vertical-align: middle; }
 .sk-cell.ok { background: var(--ok); color: #fff; }
 .sk-cell.no { background: var(--bad-soft); color: var(--bad); }
+.sk-cell.warn { background: var(--warn-soft); color: var(--warn); }
 .sk-cell.wait { background: var(--line); }
 .sk-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); margin-left: 6px; vertical-align: 1px; }
 .sk-badge.cur { background: transparent; color: var(--accent); border: 1px solid var(--accent); }

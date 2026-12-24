@@ -9,7 +9,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, 'dist')
-PROGRAM = ['skvoz.py', 'launcher.py', 'splash.py', 'engine.py', 'probe.py', 'strategies.py', 'winsys.py', 'updater.py', 'vpn.py', 'xray.py', 'qr.py',
+PROGRAM = ['skvoz.py', 'launcher.py', 'splash.py', 'engine.py', 'probe.py', 'strategies.py', 'winsys.py', 'updater.py', 'vpn.py', 'xray.py', 'qr.py', 'idn.py',
            'VERSION', 'launch.vbs', 'Skvoz.bat', 'start.ps1', 'README.md', 'LICENSE', 'THIRD_PARTY.md',
            'web', 'lists', 'tools/get_python.ps1']
 SKIP_DIRS = {'__pycache__'}

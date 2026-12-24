@@ -14,6 +14,7 @@ import base64
 import csv
 import ctypes
 import hashlib
+import http.client
 import io
 import json
 import re
@@ -84,7 +85,10 @@ COUNTRIES = {
 }
 
 STATE = {'loading': False, 'error': None, 'conn': None, 'phase': 'off', 'msg': '', 'step': '', 'proc': None,
-         'xproc': None, 'speed': None, 'speeding': False}
+         'xproc': None, 'speed': None, 'speeding': False,
+         'note': '',        # пояснение к работающему VPN (сторож сменил сервер)
+         'want': '',        # страна, которую выбрал пользователь ('' - любая): в ней сторож ищет замену
+         'unseen': False}   # сторож отключил VPN, а окно этого ещё не видело
 SRC_ST = {}          # id источника -> {'count', 'error', 'time'}
 TEST = {'running': False, 'stage': '', 'done': 0, 'total': 0, 'cc': '', 'time': 0}
 LOCK = threading.Lock()
@@ -170,8 +174,21 @@ def clean_name(name):
 
 def _fetch(url, limit=10_000_000, timeout=25):
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 skvoz'})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    # Свой opener: общий у urllib навсегда запоминает системный прокси, а он меняется вместе с VPN.
+    with urllib.request.build_opener().open(req, timeout=timeout) as r:
         return r.read(limit).decode('utf-8', 'replace')
+
+
+# Что бросает _fetch: сеть, непонятный адрес (ValueError) и http.client (InvalidURL при пробеле, IncompleteRead)
+FETCH_ERRORS = (OSError, ValueError, http.client.HTTPException)
+
+
+def _why(e):
+    if isinstance(e, http.client.InvalidURL):
+        return 'в адресе пробел или недопустимый знак'
+    if isinstance(e, UnicodeError):
+        return 'в адресе недопустимые знаки (русские буквы?)'
+    return str(e) or type(e).__name__
 
 
 def _links(text):
@@ -187,7 +204,10 @@ def _links(text):
 def _items_from_links(links, src):
     out = []
     for link in links[:PER_SOURCE]:
-        p = xray.parse(link)
+        try:
+            p = xray.parse(link)
+        except Exception:   # noqa: BLE001 - ссылки чужие: одна кривая не должна выбросить весь список
+            p = None
         if not p:
             continue
         name = p['name']
@@ -209,8 +229,8 @@ def _github(src):
             try:
                 links += _links(_fetch(url))
                 break
-            except OSError as e:
-                errs.append(f'{url.split("/")[2]}: {e}')
+            except FETCH_ERRORS as e:
+                errs.append(f'{url.split("/")[2]}: {_why(e)}')
         else:
             return [], 'не удалось скачать: ' + '; '.join(errs)[:300]
     return _items_from_links(links, src['id']), None
@@ -225,8 +245,8 @@ def _own(src):
         if re.match(r'^https?://', line):
             try:
                 links += _links(_fetch(line))
-            except OSError as e:
-                errs.append(f'{line[:60]}: {e}')
+            except FETCH_ERRORS as e:
+                errs.append(f'{line[:60]}: {_why(e)}')
         else:
             links += _links(line)
     return _items_from_links(links, 'own'), ('; '.join(errs)[:300] or None)
@@ -247,10 +267,14 @@ def _parse_gate(text):
             continue
         cc = r[6].upper()
         cc = 'GB' if cc == 'UK' else cc
+        try:
+            score, speed, sessions = int(r[2] or 0), int(r[4] or 0), int(r[7] or 0)
+        except ValueError:
+            continue
         out.append({
             'id': 'g' + re.sub(r'[^\w.-]', '', r[0])[:60], 'src': 'gate', 'kind': 'gate', 'host': r[1], 'ip': r[1],
-            'score': int(r[2] or 0), 'speed': int(r[4] or 0), 'cc': cc, 'country': COUNTRIES.get(cc, r[5]),
-            'sessions': int(r[7] or 0), 'operator': r[12][:80], 'proto': 'l2tp', 'net': p.group(1) if p else 'tcp',
+            'score': score, 'speed': speed, 'cc': cc, 'country': COUNTRIES.get(cc, r[5]),
+            'sessions': sessions, 'operator': r[12][:80], 'proto': 'l2tp', 'net': p.group(1) if p else 'tcp',
             'sec': '', 'port': int(m.group(2)), 'city': '', 'name': 'VPN Gate ' + r[0][:30], 'ovpn': r[14],
         })
     return out
@@ -264,8 +288,8 @@ def _gate(src):
             if items:
                 return items, None
             err = 'VPN Gate прислал пустой список'
-        except OSError as e:
-            err = f'не удалось скачать список VPN Gate: {e}'
+        except (*FETCH_ERRORS, csv.Error) as e:
+            err = f'не удалось скачать список VPN Gate: {_why(e)}'
     return [], err
 
 
@@ -291,6 +315,15 @@ def load(force=False):
     return d
 
 
+def _source(fn, src):
+    """Серверы одного источника. Любая его ошибка остаётся при нём и не мешает остальным."""
+    try:
+        return fn(src)
+    except Exception as e:   # noqa: BLE001
+        log('source failed', src['id'], repr(e))
+        return [], f'ошибка источника: {_why(e)}'[:300]
+
+
 def _refresh():
     try:
         on = prefs()['on']
@@ -298,7 +331,7 @@ def _refresh():
         fns = {s['id']: (_gate if s['id'] == 'gate' else _own if s['id'] == 'own' else _github) for s in SOURCES}
         todo = [s for s in SOURCES if on[s['id']]]
         with ThreadPoolExecutor(6) as ex:
-            res = dict(zip([s['id'] for s in todo], ex.map(lambda s: fns[s['id']](s), todo)))
+            res = dict(zip([s['id'] for s in todo], ex.map(lambda s: _source(fns[s['id']], s), todo)))
         items, seen = [], set()
         for s in SOURCES:
             sid = s['id']
@@ -568,8 +601,8 @@ def connect(sid, method='l2tp'):
     with LOCK:
         if STATE['phase'] == 'connecting':
             return 'уже идёт подключение'
-        STATE.update(phase='connecting', msg='', step='', speed=None, gen=STATE.get('gen', 0) + 1,
-                     conn=_conn_info(s, 'xray' if s['kind'] == 'x' else method))
+        STATE.update(phase='connecting', msg='', step='', note='', speed=None, gen=STATE.get('gen', 0) + 1,
+                     want=eff_cc(s), conn=_conn_info(s, 'xray' if s['kind'] == 'x' else method))
     threading.Thread(target=_connect_bg, args=([s], method, STATE['gen']), daemon=True).start()
     return None
 
@@ -579,8 +612,8 @@ def connect_best(cc=''):
     with LOCK:
         if STATE['phase'] == 'connecting':
             return 'уже идёт подключение'
-        STATE.update(phase='connecting', msg='', step='', speed=None, gen=STATE.get('gen', 0) + 1,
-                     conn={'cc': cc, 'country': country(cc) if cc else ''})
+        STATE.update(phase='connecting', msg='', step='', note='', speed=None, gen=STATE.get('gen', 0) + 1,
+                     want=cc, conn={'cc': cc, 'country': country(cc) if cc else ''})
     threading.Thread(target=_best_bg, args=(cc, STATE['gen']), daemon=True).start()
     return None
 
@@ -600,17 +633,22 @@ def _cancelled(gen):
     return STATE.get('gen') != gen
 
 
+def _test_now(cc, gen):
+    """Проверка серверов внутри подключения: ждём чужую, затем проводим свою."""
+    while TEST['running']:
+        if _cancelled(gen):
+            return
+        time.sleep(0.5)
+    TEST.update(running=True, stage='tcp', done=0, total=0, cc=cc)
+    _test_safe(cc, None)
+
+
 def _best_bg(cc, gen):
     try:
         cands = _candidates(cc)
         if not cands:
             STATE['step'] = 'Проверяю серверы' + (f' ({country(cc)})' if cc else '') + '…'
-            while TEST['running']:
-                if _cancelled(gen):
-                    return
-                time.sleep(0.5)
-            TEST.update(running=True, stage='tcp', done=0, total=0, cc=cc)
-            _test_safe(cc, None)
+            _test_now(cc, gen)
             cands = _candidates(cc)
         if _cancelled(gen):
             return
@@ -640,12 +678,34 @@ def _no_servers_msg(cc):
             '. Обновите список или выберите другую страну.')
 
 
+CANCELLED = 'отменено'
+
+
 def _connect_bg(cands, method, gen):
     _disconnect_all()
-    err = None
-    for i, s in enumerate(cands):
+    err = _try(cands, method, gen)
+    if err != CANCELLED:
+        _finish(gen, err)
+
+
+def _finish(gen, err, note=''):
+    """Итог подключения - в STATE, если его за это время не отменили."""
+    with LOCK:
         if _cancelled(gen):
             return
+        STATE.update(phase='off' if err else 'on', msg=err or '', step='', note='' if err else note, since=time.time())
+        if err:
+            STATE['conn'] = None
+    if err:
+        _save_results()
+
+
+def _try(cands, method, gen):
+    """Пробует серверы по очереди до первого рабочего. -> None (подключён), текст последней ошибки или CANCELLED."""
+    err = 'нет серверов для подключения'
+    for i, s in enumerate(cands):
+        if _cancelled(gen):
+            return CANCELLED
         STATE['conn'] = _conn_info(s, 'xray' if s['kind'] == 'x' else method)
         if len(cands) > 1:
             STATE['step'] = f'Пробую сервер {i + 1} из {len(cands)}…'
@@ -660,16 +720,13 @@ def _connect_bg(cands, method, gen):
         if _cancelled(gen):
             if not err and s['kind'] != 'x':   # ядро Xray при отмене гасит сам _xray_connect
                 _disconnect_all()
-            return
+            return CANCELLED
         if not err:
-            break
+            return None
         if s['kind'] == 'x':
             results()[s['id']] = {**results().get(s['id'], {}), 'ok': False, 'ms': None, 'err': err[:80],
                                   't': time.time()}
-    STATE.update(phase='off' if err else 'on', msg=err or '', step='', since=time.time())
-    if err:
-        STATE['conn'] = None
-        _save_results()
+    return err
 
 
 def _xray_connect(s, gen=None):
@@ -693,7 +750,7 @@ def _xray_connect(s, gen=None):
     with LOCK:
         if gen is not None and _cancelled(gen):   # пока проверяли, нажали «Отключить» или выбрали другой
             proc.kill()
-            return 'отменено'
+            return CANCELLED
         xray.proxy_on(http)
         STATE['xproc'] = proc
     STATE['conn'].update(socks=socks, http=http, exit_ip=r['ip'], exit_cc=r['cc'], ms=r['ms'],
@@ -729,38 +786,215 @@ def disconnect():
     with LOCK:
         STATE['gen'] = STATE.get('gen', 0) + 1   # фоновое подключение увидит и не включит VPN
     _disconnect_all()
-    STATE.update(phase='off', conn=None, msg='', step='', speed=None)
+    STATE.update(phase='off', conn=None, msg='', step='', note='', speed=None)
     return None
 
 
 def recover():
-    """При запуске программы: ядро от прошлого раза и наш системный прокси - убрать (иначе пропадёт интернет)."""
+    """При запуске программы: ядро от прошлого раза и наш системный прокси - убрать (иначе пропадёт интернет).
+    -> True, если VPN через Xray до этого был включён."""
     try:
         xray.stop_all()
     except OSError:
         pass
-    xray.proxy_off()
+    return xray.proxy_off()
+
+
+# ---------------------------------------------------------------- сторож: VPN оборвался -> следующий рабочий сервер
+
+WATCH_EVERY = 5      # жив ли процесс (или подключение Windows), секунд
+HEALTH_EVERY = 30    # отвечает ли удалённый сервер
+HEALTH_TRIES = 2     # столько неудач подряд (каждая - два разных сайта) = сервер пропал
+
+
+def _dead(c):
+    """Ядро или подключение остановилось? -> причина или None."""
+    m = c.get('method')
+    if m == 'xray':
+        p = STATE.get('xproc')
+        if p and p.poll() is None:
+            return None
+        log('xray core exited:', xray.out_tail('client', 300) or 'no message')
+        return 'ядро Xray остановилось'
+    if m == 'openvpn':
+        p = STATE.get('proc')
+        return None if p and p.poll() is None else 'соединение OpenVPN разорвано'
+    return None if _ras_up() else 'соединение L2TP разорвано'
+
+
+def _responds(c):
+    return xray.socks_trace(c['socks'], 8)['ok'] or xray.responds(c['http'], 8)
+
+
+def _internet():
+    """Есть ли интернет мимо VPN: без него виноват не сервер, и менять его бесполезно."""
+    return any(_tcp(ip, 443, 3) is not None for ip in ('77.88.8.8', '1.1.1.1', '8.8.8.8'))
+
+
+def watch_once(w):
+    """Один шаг сторожа. w - его память между шагами."""
+    with LOCK:
+        if STATE['phase'] != 'on':
+            return
+        gen, c = STATE.get('gen', 0), dict(STATE['conn'] or {})
+    if w.get('gen') != gen:
+        w.update(gen=gen, bad=0, next=time.time() + HEALTH_EVERY)
+    why = _dead(c)
+    # замер скорости и проверка серверов забивают канал - в это время сервер не судим
+    if not why and c.get('method') == 'xray' and time.time() >= w['next'] and not STATE['speeding'] \
+            and not TEST['running']:
+        if _responds(c):
+            w.update(bad=0, next=time.time() + HEALTH_EVERY)
+        elif not _internet():
+            w.update(bad=0, next=time.time() + 10)
+        else:
+            w['bad'] += 1
+            if w['bad'] >= HEALTH_TRIES:
+                why = 'сервер перестал отвечать'
+    if why:
+        _failover(gen, c, why)
+
+
+def _failover(gen, c, why):
+    with LOCK:
+        if STATE['phase'] != 'on' or _cancelled(gen):   # пока проверяли, VPN выключили или сменили сервер
+            return
+        gen += 1
+        STATE.update(gen=gen, phase='connecting', msg='', note='', speed=None, step=f'{_cap(why)}, ищу другой сервер…')
+    log('watchdog:', c.get('host'), why)
+    if c.get('id'):
+        results()[c['id']] = {**results().get(c['id'], {}), 'ok': False, 'ms': None, 'err': why, 't': time.time()}
+    was = f'{_cap(why)} ({c["country"]})' if c.get('country') else _cap(why)
+    _replace_server(gen, was)
+
+
+def _cap(s):
+    return s[:1].upper() + s[1:]
+
+
+def _spares(cc):
+    """Замена по очереди: сначала выбранная страна, потом остальные (кроме России: ради неё VPN не включают)."""
+    first = _candidates(cc)[:4]
+    ids = {s['id'] for s in first}
+    rest = [s for s in _candidates('') if s['id'] not in ids and eff_cc(s) != 'RU'] if cc else []
+    return (first + rest)[:6]
+
+
+def _replace_server(gen, why):
+    """Подключает следующий рабочий сервер; если таких нет - отключает VPN с объяснением."""
+    err = None
+    try:
+        _disconnect_all()   # в том числе вернуть прокси: пока ищем замену, интернет работает напрямую
+        for stale in (False, True):   # сначала недавно проверенные, потом - после новой проверки
+            if stale:
+                if not _internet():
+                    err = 'нет подключения к интернету'
+                    break
+                STATE['step'] = f'{why}. Проверяю серверы…'
+                _test_now('', gen)
+            if _cancelled(gen):
+                return
+            cands = _spares(STATE['want'])
+            if not cands:
+                continue
+            err = _try(cands, 'xray', gen)
+            if err == CANCELLED:
+                return
+            if not err:
+                _finish(gen, None, f'{why} - подключён другой сервер.')
+                return
+    except Exception as e:   # noqa: BLE001
+        log('watchdog failed', repr(e))
+        err = str(e)[:200]
+    if _cancelled(gen):
+        return
+    STATE['unseen'] = True
+    _finish(gen, f'VPN отключён. {why}, другой рабочий сервер не нашёлся' + (f': {err}' if err else '') +
+            '. Сайты сейчас открываются напрямую, без VPN.')
+
+
+def _watch():
+    w = {}
+    while True:
+        time.sleep(WATCH_EVERY)
+        try:
+            watch_once(w)
+        except Exception as e:   # noqa: BLE001 - сторож должен жить
+            log('watchdog error', repr(e))
+
+
+def watch_start():
+    threading.Thread(target=_watch, daemon=True, name='vpn-watch').start()
+
+
+# ---------------------------------------------------------------- перезапуск после самообновления
+
+def save_resume():
+    """Перед перезапуском: запомнить включённый VPN, чтобы новая версия подключила его снова."""
+    if STATE['phase'] == 'off':
+        return
+    c = STATE['conn'] or {}
+    VDIR.mkdir(parents=True, exist_ok=True)
+    (VDIR / 'resume.json').write_text(json.dumps({'id': c.get('id', ''), 'method': c.get('method', ''),
+                                                  'cc': STATE['want']}), encoding='utf-8')
+    if c.get('method') in ('l2tp', 'openvpn'):   # ядро Xray погасит recover() новой версии, эти - некому
+        _disconnect_all()
+
+
+def resume(restarted, was_on=False):
+    """После перезапуска при обновлении снова подключает VPN. was_on - прокси был наш, но записи нет (обновление
+    с версии 1.1): какой был сервер, неизвестно - берём самый быстрый."""
+    f = VDIR / 'resume.json'
+    try:
+        r = json.loads(f.read_text(encoding='utf-8'))
+        f.unlink()
+    except (OSError, ValueError):
+        r = {} if was_on else None
+    if not restarted or not isinstance(r, dict):
+        return
+    cc, method = str(r.get('cc') or ''), r.get('method')
+    s = find(r.get('id'))
+    log('resume after update', r)
+    if not s or (method == 'openvpn' and not openvpn_exe()):
+        connect_best(cc)
+        return
+    with LOCK:
+        gen = STATE.get('gen', 0) + 1
+        STATE.update(phase='connecting', msg='', note='', step='Подключаю VPN снова после обновления…', gen=gen,
+                     want=cc, conn=_conn_info(s, 'xray' if s['kind'] == 'x' else method))
+    threading.Thread(target=_resume_bg, args=(s, method, gen), daemon=True).start()
+
+
+def _resume_bg(s, method, gen):
+    _disconnect_all()
+    err = _try([s], method, gen)
+    if not err:
+        _finish(gen, None)
+    elif err != CANCELLED:
+        _replace_server(gen, f'После обновления прежний сервер ({country(eff_cc(s))}) не ответил')
 
 
 def status():
-    if STATE['phase'] == 'on':
-        c = STATE['conn'] or {}
-        m = c.get('method')
-        if m == 'xray':
-            p = STATE.get('xproc')
-            alive = bool(p and p.poll() is None)
-            why = 'Ядро Xray остановилось: ' + (xray.out_tail('client', 200) or 'без ошибки')
-        elif m == 'openvpn':
-            alive, why = bool(STATE['proc'] and STATE['proc'].poll() is None), 'Соединение OpenVPN разорвано'
-        else:
-            alive, why = _ras_up(), 'Соединение VPN разорвано'
-        if not alive:
-            _disconnect_all()
-            STATE.update(phase='off', conn=None, msg=why)
-    out = {k: STATE.get(k) for k in ('phase', 'conn', 'msg', 'since', 'step', 'speed', 'speeding')}
+    out = {k: STATE.get(k) for k in ('phase', 'conn', 'msg', 'since', 'step', 'note', 'speed', 'speeding')}
+    STATE['unseen'] = False
     if TEST['running']:
         out['test'] = dict(TEST)
     return out
+
+
+def route():
+    """Как сейчас идёт трафик: None - напрямую, иначе {'gen', 'method', 'socks', 'country'}."""
+    with LOCK:
+        if STATE['phase'] != 'on':
+            return None
+        c = STATE['conn'] or {}
+        return {'gen': STATE.get('gen', 0), 'method': c.get('method'), 'socks': c.get('socks'),
+                'country': c.get('country', '')}
+
+
+def tunnel():
+    """VPN Gate (L2TP, OpenVPN) забирает весь трафик компьютера: мимо него ничего не проверить."""
+    return STATE['phase'] != 'off' and (STATE['conn'] or {}).get('method') in ('l2tp', 'openvpn')
 
 
 def speedtest():

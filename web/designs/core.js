@@ -112,7 +112,7 @@
       key, conn: c, step,
       text: key === 'connecting' ? 'Подключаюсь…' : key === 'on' ? 'VPN подключён' : 'VPN не подключён',
       sub: c && c.cc ? `${H.flag(c.cc)} ${esc(c.country)}${c.city ? ', ' + esc(c.city) : ''}${how ? ' · ' + esc(how) : ''}` +
-          (key === 'on' && c.ms ? ` · ${c.ms} мс` : '') + (step ? `<br><span class="sk-muted">${esc(step)}</span>` : '') :
+          (key === 'on' && c.ms ? ` · ${c.ms} мс` : '') + (key === 'on' && v.note ? `<br><span class="sk-muted">${esc(v.note)}</span>` : '') + (step ? `<br><span class="sk-muted">${esc(step)}</span>` : '') :
         step ? esc(step) :
         v && v.msg ? `<span class="sk-err">${esc(v.msg)}</span>` : 'Бесплатные серверы из нескольких списков — программа сама проверит и выберет быстрый.',
     };
@@ -333,10 +333,10 @@
 
   const H = Sk.h = {};
   H.flag = (cc) => `<span class="cc cc-${esc(String(cc || '').toLowerCase())}">${esc(cc)}</span>`;
+  H.cellText = (r) => r.refused ? `${r.text} (код ${r.status})` : r.ok ? `открывается, ${r.ms} мс` : r.text;
   H.cell = (r) => {
     if (!r) return '<span class="sk-cell wait"></span>';
-    const t = r.ok ? `открывается, ${r.ms} мс` : r.text;
-    return `<span class="sk-cell ${r.ok ? 'ok' : 'no'}" title="${esc(t)}">${r.ok ? '✓' : '✕'}</span>`;
+    return `<span class="sk-cell ${r.refused ? 'warn' : r.ok ? 'ok' : 'no'}" title="${esc(H.cellText(r))}">${r.refused ? '!' : r.ok ? '✓' : '✕'}</span>`;
   };
   H.pingCls = (ms) => ms == null ? 'none' : ms < 90 ? 'good' : ms < 200 ? 'mid' : 'slow';
   H.pingText = (p) => !p ? '—' : p.ok && p.ms != null ? p.ms + ' мс' : p.ok === false ? (p.how === 'real' ? 'не работает' : 'нет ответа') :
@@ -474,17 +474,17 @@
 
   H.checkList = (r) => {
     if (!r) return '';
-    if (r.loading) return '<span class="sk-muted">Проверяю сайты (до 15 секунд)…</span>';
+    if (r.loading) return '<span class="sk-muted">Проверяю сайты (до полуминуты)…</span>';
     return '<div class="sk-sites">' + r.targets.map((t) => {
       const c = r.cells[t.id];
-      const refused = c.ok && (c.status === 403 || c.status === 451) ? ' · но сайт отказал (возможно, сам закрыт для России)' : '';
-      return `<div class="sk-site${c.ok ? ' ok' : ' no'}">${H.cell(c)}<div><b>${esc(t.name)}</b><small>${esc(c.ok ? `открывается, ${c.ms} мс` : c.text)}${refused}</small></div></div>`;
+      return `<div class="sk-site${c.refused ? ' warn' : c.ok ? ' ok' : ' no'}">${H.cell(c)}<div><b>${esc(t.name)}</b><small>${esc(H.cellText(c))}</small></div></div>`;
     }).join('') + '</div>';
   };
   H.checkNote = (r) => {
     if (!r || r.loading) return '';
     const poisoned = Object.entries(r.dns || {}).filter(([, d]) => d.poisoned).map(([h]) => h);
-    return poisoned.length ? H.dnsNote(poisoned) : '';
+    return (Object.values(r.cells).some((c) => c.refused) ? '<p class="sk-muted sk-small">«Отвечает, но отказывает в доступе» — связь с сайтом есть, отказывает он сам: так бывает из-за защиты от ботов (тогда в браузере он откроется), ограничения по стране или закрытой страницы.</p>' : '') +
+      (poisoned.length ? H.dnsNote(poisoned) : '');
   };
 
   H.serverActs = (s) => {
@@ -562,7 +562,7 @@
     const r = () => {
       const c = Sk.check;
       if (b) b.disabled = !!(Sk.S && Sk.S.picking) || !!(c && c.loading);
-      el.querySelector('.sk-when').textContent = c && c.when ? (c.enabled ? 'с обходом' : 'без обхода') + ', ' + c.when.toLocaleTimeString().slice(0, 5) :
+      el.querySelector('.sk-when').textContent = c && c.when ? (c.vpn ? 'через VPN' + (c.vpn.country ? ` (${c.vpn.country})` : '') : c.enabled ? 'с обходом' : 'без обхода') + ', ' + c.when.toLocaleTimeString().slice(0, 5) :
         c ? '' : 'Откроет каждый сайт из набора и покажет, что работает прямо сейчас.';
       el.querySelector('.sk-check-list').innerHTML = H.checkList(c);
       el.querySelector('.sk-check-note').innerHTML = H.checkNote(c);
